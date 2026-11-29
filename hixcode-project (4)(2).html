@@ -1,0 +1,5745 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #120e17;
+  font-family: Georgia, serif;
+  touch-action: none;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+}
+
+#scene canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#welcome {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  background: linear-gradient(135deg, #100d17cc, #291720aa);
+  z-index: 5;
+}
+
+.welcome-box {
+  text-align: center;
+  color: #f8e9df;
+  padding: 40px 24px;
+  max-width: 520px;
+}
+
+.heart {
+  color: #d9a16c;
+  font-size: 45px;
+}
+
+h1 {
+  font-weight: normal;
+  font-size: 38px;
+  line-height: 1.4;
+}
+
+p {
+  color: #d5b9ad;
+  letter-spacing: 2px;
+}
+
+#enter {
+  margin: 28px 0;
+  padding: 15px 35px;
+  background: #b78366;
+  color: white;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  letter-spacing: 1px;
+  border-radius: 3px;
+}
+
+#enter:hover {
+  background: #d09b79;
+}
+
+small {
+  display: block;
+  color: #c6b2a9;
+}
+
+#hud {
+  display: none;
+  position: fixed;
+  top: 22px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  color: #e9c5a7;
+  letter-spacing: 5px;
+  pointer-events: none;
+  font-size: 13px;
+  z-index: 4;
+}
+
+#hud span {
+  color: #c87a86;
+}
+
+/* Movement controls - visible during testing */
+#mobileControls {
+  display: block;
+  position: fixed;
+  bottom: 18px;
+  left: 0;
+  width: 100%;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.pad {
+  margin-left: 18px;
+  width: 160px;
+  pointer-events: auto;
+}
+
+.middle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.move {
+  width: 55px;
+  height: 55px;
+  border-radius: 50%;
+  margin: 4px;
+  padding: 0;
+  background: rgba(185, 131, 100, 0.85);
+  border: 1px solid #f0c9a8;
+  color: white;
+  font-size: 20px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#up {
+  display: block;
+  margin: 0 auto;
+}
+
+.lookHint {
+  position: absolute;
+  bottom: 20px;
+  right: 18px;
+  color: #f5ddcb;
+  font-size: 11px;
+  opacity: 0.75;
+  text-align: right;
+}
+
+@media (max-width: 768px) {
+  #hud {
+    font-size: 11px;
+    letter-spacing: 3px;
+  }
+
+  #welcome h1 {
+    font-size: 30px;
+  }
+
+  .welcome-box {
+    padding: 25px 18px;
+  }
+
+  .move {
+    width: 58px;
+    height: 58px;
+  }
+}
+</style>
+<script>
+(function(){
+  var _o={log:console.log,error:console.error,warn:console.warn};
+  ['log','error','warn'].forEach(function(m){
+    console[m]=function(){
+      var msg=[].slice.call(arguments).map(function(a){
+        try{return typeof a==='object'?JSON.stringify(a,null,0):String(a)}catch(e){return String(a)}
+      }).join(' ');
+      try{window.parent.postMessage({type:'hxlog',level:m,msg:msg},'*')}catch(e){}
+      _o[m].apply(console,arguments);
+    };
+  });
+  window.onerror=function(msg,src,line){
+    try{window.parent.postMessage({type:'hxlog',level:'error',msg:msg+' (line '+line+')'},'*')}catch(e){}
+    return false;
+  };
+}());
+</script>
+</head>
+<body>
+
+<div id="scene"></div>
+
+<div id="welcome">
+  <div class="welcome-box">
+    <div class="heart">♥</div>
+    <h1>Hany's & Fatma's Home</h1>
+    <p>A place made of our memories.</p>
+    <button id="enter">Enter Our Home</button>
+    <small>WASD / Arrows · Drag to look</small>
+  </div>
+</div>
+
+<div id="hud">
+  HANY & FATMA <span>♥</span>
+</div>
+
+<div id="mobileControls">
+  <div class="pad">
+    <button class="move" id="up">▲</button>
+    <div class="middle">
+      <button class="move" id="left">◀</button>
+      <button class="move" id="down">▼</button>
+      <button class="move" id="right">▶</button>
+    </div>
+  </div>
+  <div class="lookHint">Drag screen to look</div>
+</div>
+
+<script>
+(function(){
+  try{
+
+/* HANY & FATMA HOME - INTERACTIVE MEMORY EDITION */
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x17121b);
+scene.fog = new THREE.Fog(0x17121b, 30, 100);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 500);
+camera.position.set(0, 1.7, 20);
+camera.rotation.order = "YXZ";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = false;
+document.getElementById("scene").appendChild(renderer.domElement);
+
+/* LIGHTING */
+
+scene.add(new THREE.AmbientLight(0xffffff, 1.5));
+
+const lamp = new THREE.PointLight(0xffd4a3, 3, 100);
+lamp.position.set(0, 4, 0);
+scene.add(lamp);
+
+/* MATERIALS */
+
+const wall = new THREE.MeshStandardMaterial({ color: 0x332731 });
+const floor = new THREE.MeshStandardMaterial({ color: 0x211a23 });
+const gold = new THREE.MeshStandardMaterial({
+  color: 0xc49a62,
+  metalness: 0.4,
+  roughness: 0.5
+});
+const ceiling = new THREE.MeshStandardMaterial({ color: 0x251e28 });
+
+/* BUILD */
+
+function box(w,h,d,x,y,z,mat) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  m.position.set(x,y,z);
+  scene.add(m);
+  return m;
+}
+
+function pointLight(x,y,z) {
+  const l = new THREE.PointLight(0xffd6a4, 2, 18);
+  l.position.set(x,y,z);
+  scene.add(l);
+}
+
+/* ==================================================
+   MEMORY SYSTEM
+================================================== */
+
+const memories = [];
+
+function art(title, x, y, z, rotation = 0, message = "") {
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+
+  const ctx = canvas.getContext("2d");
+
+  ctx.fillStyle = "#40303b";
+  ctx.fillRect(0,0,512,512);
+
+  ctx.strokeStyle = "#d5b17a";
+  ctx.lineWidth = 18;
+  ctx.strokeRect(20,20,472,472);
+
+  ctx.strokeStyle = "#f3dfc5";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(42,42,428,428);
+
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#f4dfc6";
+  ctx.font = "42px Georgia";
+
+  const words = title.split(" ");
+  let lines = [];
+  let line = "";
+
+  for(const word of words){
+    const test = line ? line + " " + word : word;
+
+    if(ctx.measureText(test).width > 400){
+      lines.push(line);
+      line = word;
+    }else{
+      line = test;
+    }
+  }
+
+  if(line) lines.push(line);
+
+  const startY = 240 - ((lines.length - 1) * 30);
+
+  lines.forEach((text,i)=>{
+    ctx.fillText(text,256,startY+i*60);
+  });
+
+  ctx.font = "65px Georgia";
+  ctx.fillStyle = "#d5b17a";
+  ctx.fillText("♥",256,355);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+
+  const frame = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4,2.4,0.15),
+    gold
+  );
+
+  frame.position.set(x,y,z);
+  frame.rotation.y = rotation;
+  scene.add(frame);
+
+  const pic = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2,2.2),
+    new THREE.MeshBasicMaterial({map:tex})
+  );
+
+  pic.position.set(x,y,z);
+  pic.rotation.y = rotation;
+
+  pic.position.x += rotation === Math.PI/2 ? 0.09 :
+                    rotation === -Math.PI/2 ? -0.09 : 0;
+
+  scene.add(pic);
+
+  memories.push({
+    title,
+    message,
+    x,
+    y,
+    z,
+    rotation,
+    picture: pic
+  });
+
+  return pic;
+}
+
+/* ==================================================
+   CORRIDOR
+================================================== */
+
+box(12,0.3,52,0,-0.15,0,floor);
+box(12,0.3,52,0,5,0,ceiling);
+
+box(0.3,5,52,-6,2.5,0,wall);
+box(0.3,5,52,6,2.5,0,wall);
+
+for(let z=-22;z<=22;z+=8){
+
+  art(
+    "OUR MEMORY",
+    -5.7,2.6,z,
+    Math.PI/2,
+    "Every road, every little moment and every memory has its own place in our story."
+  );
+
+  art(
+    "HANY & FATMA",
+    5.7,2.6,z,
+    -Math.PI/2,
+    "This little place was made for the moments that deserve to stay forever."
+  );
+
+  box(1.2,0.1,1.8,0,4.8,z,gold);
+  pointLight(0,4,z);
+}
+
+box(2,0.05,44,0,0.04,0,gold);
+
+/* ==================================================
+   ROOM
+================================================== */
+
+box(16,0.3,20,0,-0.15,-35,floor);
+box(16,0.3,20,0,5,-35,ceiling);
+
+box(0.3,5,20,-8,2.5,-35,wall);
+box(0.3,5,20,8,2.5,-35,wall);
+box(16,5,0.3,0,2.5,-45,wall);
+
+/* OPEN DOORWAY */
+
+box(6,5,0.3,-5,2.5,-25,wall);
+box(6,5,0.3,5,2.5,-25,wall);
+box(4,1,0.3,0,4.5,-25,wall);
+
+pointLight(-4,4,-31);
+pointLight(4,4,-31);
+pointLight(0,4,-39);
+
+box(5,0.05,12,0,0.04,-35,gold);
+
+/* ROOM MEMORIES */
+
+art(
+  "WELCOME HOME",
+  -7.7,2.6,-33,
+  Math.PI/2,
+  "Welcome to a little world made of memories, feelings and moments that mean more than words."
+);
+
+art(
+  "OUR STORY",
+  7.7,2.6,-33,
+  -Math.PI/2,
+  "Our story is made of little things. And maybe the little things are the biggest things of all."
+);
+
+art(
+  "HANY & FATMA",
+  0,2.9,-44.5,
+  0,
+  "If I could save every beautiful moment, I would make a place like this, just to keep them all together."
+);
+
+/* ==================================================
+   WELCOME
+================================================== */
+
+const welcome = document.getElementById("welcome");
+const enter = document.getElementById("enter");
+const hud = document.getElementById("hud");
+
+enter.addEventListener("click",()=>{
+  welcome.style.display="none";
+  hud.style.display="block";
+});
+
+/* ==================================================
+   MEMORY POPUP
+================================================== */
+
+const memoryModal = document.createElement("div");
+
+memoryModal.id = "memoryModal";
+
+memoryModal.style.cssText = `
+position:fixed;
+inset:0;
+display:none;
+align-items:center;
+justify-content:center;
+background:rgba(10,8,15,.88);
+z-index:99999;
+padding:20px;
+box-sizing:border-box;
+`;
+
+memoryModal.innerHTML = `
+<div id="memoryCard" style="
+width:min(480px,95%);
+padding:35px 25px;
+border:1px solid #d5b17a;
+border-radius:22px;
+background:linear-gradient(145deg,#40303b,#17121b);
+box-shadow:0 0 45px rgba(213,177,122,.2);
+text-align:center;
+color:#f4dfc6;
+font-family:Georgia,serif;
+box-sizing:border-box;
+">
+<div style="font-size:48px;color:#d5b17a;">♥</div>
+
+<div id="memoryHeading" style="
+font-size:27px;
+color:#d5b17a;
+margin:20px 0;
+"></div>
+
+<div id="memoryText" style="
+font-size:19px;
+line-height:1.9;
+"></div>
+
+<button id="memoryClose" style="
+margin-top:30px;
+padding:13px 30px;
+border:0;
+border-radius:30px;
+background:#d5b17a;
+color:#211a23;
+font-size:16px;
+cursor:pointer;
+">Close Memory</button>
+</div>
+`;
+
+document.body.appendChild(memoryModal);
+
+/* CLOSE */
+
+function closeMemory(){
+  memoryModal.style.display="none";
+}
+
+document.getElementById("memoryClose").addEventListener("click",closeMemory);
+
+memoryModal.addEventListener("click",e=>{
+  if(e.target===memoryModal) closeMemory();
+});
+
+/* ==================================================
+   INTERACTION HINT
+================================================== */
+
+const memoryHint = document.createElement("div");
+
+memoryHint.style.cssText = `
+position:fixed;
+left:50%;
+bottom:100px;
+transform:translateX(-50%);
+background:rgba(23,18,27,.95);
+color:#f4dfc6;
+border:1px solid #d5b17a;
+border-radius:15px;
+padding:14px 20px;
+font-family:Arial,sans-serif;
+font-size:15px;
+display:none;
+z-index:9999;
+text-align:center;
+white-space:nowrap;
+`;
+
+memoryHint.innerHTML = "♥ Press E to open memory ♥";
+document.body.appendChild(memoryHint);
+
+/* MOBILE INTERACTION BUTTON */
+
+const interactButton = document.createElement("button");
+
+interactButton.innerHTML = "♥";
+interactButton.title = "Open memory";
+
+interactButton.style.cssText = `
+position:fixed;
+right:25px;
+bottom:100px;
+width:65px;
+height:65px;
+border-radius:50%;
+border:2px solid #d5b17a;
+background:rgba(45,30,43,.95);
+color:#f4dfc6;
+font-size:30px;
+display:none;
+z-index:9999;
+cursor:pointer;
+`;
+
+document.body.appendChild(interactButton);
+
+interactButton.addEventListener("click",openMemory);
+
+/* ==================================================
+   OPEN MEMORY
+================================================== */
+
+let nearestMemory = null;
+
+function openMemory(){
+
+  if(!nearestMemory) return;
+
+  document.getElementById("memoryHeading").textContent =
+    nearestMemory.title;
+
+  document.getElementById("memoryText").textContent =
+    nearestMemory.message;
+
+  memoryModal.style.display="flex";
+}
+
+document.addEventListener("keydown",e=>{
+  if(e.key.toLowerCase()==="e"){
+    openMemory();
+  }
+
+  if(e.key==="Escape"){
+    closeMemory();
+  }
+});
+
+/* ==================================================
+   CAMERA
+================================================== */
+
+let yaw = 0;
+let pitch = 0;
+
+function applyCamera(){
+  camera.rotation.order="YXZ";
+  camera.rotation.y=yaw;
+  camera.rotation.x=pitch;
+}
+
+/* MOUSE - 360 DEGREE LOOK */
+
+let locked = false;
+let dragging = false;
+let lastX = 0;
+let lastY = 0;
+
+renderer.domElement.addEventListener("click",()=>{
+  if(welcome.style.display !== "none") return;
+
+  if(renderer.domElement.requestPointerLock){
+    renderer.domElement.requestPointerLock();
+  }
+});
+
+document.addEventListener("pointerlockchange",()=>{
+  locked = document.pointerLockElement === renderer.domElement;
+});
+
+document.addEventListener("mousemove",e=>{
+  if(locked){
+    yaw -= e.movementX * 0.0025;
+    pitch -= e.movementY * 0.0025;
+    pitch = Math.max(-1.4,Math.min(1.4,pitch));
+    applyCamera();
+  }
+  else if(dragging){
+    yaw -= (e.clientX-lastX)*0.0025;
+    pitch -= (e.clientY-lastY)*0.0025;
+    pitch = Math.max(-1.4,Math.min(1.4,pitch));
+    lastX=e.clientX;
+    lastY=e.clientY;
+    applyCamera();
+  }
+});
+
+/* FALLBACK DRAG */
+
+renderer.domElement.addEventListener("mousedown",e=>{
+  if(locked || e.button!==0) return;
+
+  dragging=true;
+  lastX=e.clientX;
+  lastY=e.clientY;
+});
+
+window.addEventListener("mouseup",()=>{
+  dragging=false;
+});
+
+/* TOUCH LOOK */
+
+let touchX=0;
+let touchY=0;
+
+renderer.domElement.addEventListener("touchstart",e=>{
+  if(e.touches.length===1){
+    touchX=e.touches[0].clientX;
+    touchY=e.touches[0].clientY;
+  }
+},{passive:true});
+
+renderer.domElement.addEventListener("touchmove",e=>{
+  if(e.touches.length!==1)return;
+
+  const x=e.touches[0].clientX;
+  const y=e.touches[0].clientY;
+
+  yaw-=(x-touchX)*0.0025;
+  pitch-=(y-touchY)*0.0025;
+  pitch=Math.max(-1.4,Math.min(1.4,pitch));
+
+  touchX=x;
+  touchY=y;
+  applyCamera();
+},{passive:true});
+
+/* ==================================================
+   KEYBOARD
+================================================== */
+
+const move={
+  forward:false,
+  backward:false,
+  left:false,
+  right:false
+};
+
+window.addEventListener("keydown",e=>{
+  const k=e.key.toLowerCase();
+
+  if(k==="w"||k==="arrowup")move.forward=true;
+  if(k==="s"||k==="arrowdown")move.backward=true;
+  if(k==="a"||k==="arrowleft")move.left=true;
+  if(k==="d"||k==="arrowright")move.right=true;
+});
+
+window.addEventListener("keyup",e=>{
+  const k=e.key.toLowerCase();
+
+  if(k==="w"||k==="arrowup")move.forward=false;
+  if(k==="s"||k==="arrowdown")move.backward=false;
+  if(k==="a"||k==="arrowleft")move.left=false;
+  if(k==="d"||k==="arrowright")move.right=false;
+});
+
+/* MOBILE BUTTONS */
+
+function bind(id,key){
+  const b=document.getElementById(id);
+  if(!b)return;
+
+  b.addEventListener("pointerdown",e=>{
+    e.preventDefault();
+    move[key]=true;
+  });
+
+  ["pointerup","pointerleave","pointercancel"].forEach(ev=>{
+    b.addEventListener(ev,()=>{
+      move[key]=false;
+    });
+  });
+}
+
+bind("up","forward");
+bind("down","backward");
+bind("left","left");
+bind("right","right");
+
+/* ==================================================
+   MOVEMENT - CONNECTED ZONES
+================================================== */
+
+function animate(){
+
+  requestAnimationFrame(animate);
+
+  let dx=0,dz=0;
+  const speed=0.09;
+
+  const fx=-Math.sin(yaw);
+  const fz=-Math.cos(yaw);
+  const rx=Math.cos(yaw);
+  const rz=-Math.sin(yaw);
+
+  if(move.forward){dx+=fx*speed;dz+=fz*speed;}
+  if(move.backward){dx-=fx*speed;dz-=fz*speed;}
+  if(move.left){dx-=rx*speed;dz-=rz*speed;}
+  if(move.right){dx+=rx*speed;dz+=rz*speed;}
+
+  let nx=camera.position.x+dx;
+  let nz=camera.position.z+dz;
+
+  /* DOOR CROSSING */
+
+  if(camera.position.z>=-25 && nz<-25 && Math.abs(nx)>2){
+    nz=-24.999;
+  }
+
+  if(camera.position.z<-25 && nz>=-25 && Math.abs(nx)>2){
+    nz=-25.001;
+  }
+
+  /* CORRIDOR BOUNDARIES */
+
+  if(nz>=-25){
+    nx=Math.max(-5.3,Math.min(5.3,nx));
+    nz=Math.max(-24.99,Math.min(24.99,nz));
+  }
+
+  /* ROOM BOUNDARIES */
+
+  else{
+    nx=Math.max(-7.5,Math.min(7.5,nx));
+    nz=Math.max(-44.5,Math.min(-25.001,nz));
+  }
+
+  camera.position.set(nx,1.7,nz);
+
+  /* NEAREST MEMORY */
+
+  nearestMemory=null;
+  let closest=4.2;
+
+  for(const m of memories){
+
+    const distance = camera.position.distanceTo(
+      new THREE.Vector3(m.x,m.y,m.z)
+    );
+
+    if(distance<closest){
+      closest=distance;
+      nearestMemory=m;
+    }
+  }
+
+  /* UI */
+
+  const canInteract = nearestMemory !== null &&
+                      welcome.style.display === "none" &&
+                      memoryModal.style.display !== "flex";
+
+  memoryHint.style.display = canInteract ? "block" : "none";
+
+  interactButton.style.display =
+    canInteract && ("ontouchstart" in window)
+    ? "block"
+    : "none";
+
+  renderer.render(scene,camera);
+}
+
+/* START */
+
+applyCamera();
+animate();
+
+/* RESIZE */
+
+window.addEventListener("resize",()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+/* ===== 3D HUMAN CHARACTER ===== */
+
+function createPerson(x, z) {
+
+  const person = new THREE.Group();
+
+  // Body
+  const body = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.28, 0.35, 1.1, 16),
+    new THREE.MeshStandardMaterial({ color: 0x222233 })
+  );
+
+  body.position.y = 1.05;
+  person.add(body);
+
+  // Head
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.23, 24, 24),
+    new THREE.MeshStandardMaterial({ color: 0xd8a078 })
+  );
+
+  head.position.y = 1.85;
+  person.add(head);
+
+  // Legs
+  const legMaterial = new THREE.MeshStandardMaterial({ color: 0x111111 });
+
+  const leg1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.12, 0.75, 12),
+    legMaterial
+  );
+
+  const leg2 = leg1.clone();
+
+  leg1.position.set(-0.13, 0.38, 0);
+  leg2.position.set(0.13, 0.38, 0);
+
+  person.add(leg1, leg2);
+
+  // Arms
+  const armMaterial = new THREE.MeshStandardMaterial({ color: 0x222233 });
+
+  const arm1 = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.1, 0.75, 12),
+    armMaterial
+  );
+
+  const arm2 = arm1.clone();
+
+  arm1.position.set(-0.42, 1.15, 0);
+  arm2.position.set(0.42, 1.15, 0);
+
+  arm1.rotation.z = 0.15;
+  arm2.rotation.z = -0.15;
+
+  person.add(arm1, arm2);
+
+  person.position.set(x, 0, z);
+
+  scene.add(person);
+
+  return person;
+}
+
+// Create first person
+window.person1 = createPerson(0, -30);
+/* ===== HANY & FATMA CHARACTER EDITOR ===== */
+
+(function(){
+
+  if (!window.person1 || !window.person1.children.length) {
+    console.log("Character not found");
+    return;
+  }
+
+  const person = window.person1;
+
+  const parts = {
+    "Body": person.children[0],
+    "Head": person.children[1],
+    "Left Leg": person.children[2],
+    "Right Leg": person.children[3],
+    "Left Arm": person.children[4],
+    "Right Arm": person.children[5]
+  };
+
+  const editor = document.createElement("div");
+
+  editor.style.cssText = `
+    position:fixed;
+    top:15px;
+    right:15px;
+    width:280px;
+    max-width:calc(100vw - 30px);
+    max-height:85vh;
+    overflow:auto;
+    background:rgba(20,15,25,.96);
+    color:white;
+    border:1px solid #c9a55a;
+    border-radius:16px;
+    padding:18px;
+    z-index:999999;
+    font-family:Arial;
+    display:none;
+  `;
+
+  editor.innerHTML = `
+    <h2 style="color:#d6b56c;text-align:center">
+      CHARACTER STUDIO
+    </h2>
+
+    <label>Choose Body Part</label>
+
+    <select id="hfPart" style="width:100%;padding:10px;margin:10px 0">
+      <option>Body</option>
+      <option>Head</option>
+      <option>Left Leg</option>
+      <option>Right Leg</option>
+      <option>Left Arm</option>
+      <option>Right Arm</option>
+    </select>
+
+    <label>Size</label>
+
+    <input id="hfSize" type="range"
+      min="0.5" max="2" step="0.05" value="1"
+      style="width:100%;margin:15px 0">
+
+    <label>Color</label>
+
+    <input id="hfColor" type="color"
+      value="#222233"
+      style="width:100%;height:45px;margin:10px 0">
+
+    <label>Vertical Position</label>
+
+    <input id="hfPosition" type="range"
+      min="-1" max="3" step="0.05" value="0"
+      style="width:100%;margin:15px 0">
+
+    <button id="hfReset" style="
+      width:100%;
+      padding:12px;
+      margin-top:15px;
+      background:#c9a55a;
+      border:0;
+      border-radius:10px;
+      cursor:pointer;
+    ">Reset Part</button>
+
+    <button id="hfCloseEditor" style="
+      width:100%;
+      padding:12px;
+      margin-top:10px;
+      background:#443344;
+      color:white;
+      border:0;
+      border-radius:10px;
+      cursor:pointer;
+    ">Close Editor</button>
+  `;
+
+  document.body.appendChild(editor);
+
+  const openBtn = document.createElement("button");
+
+  openBtn.innerHTML = "🎨 CREATE PERSON";
+
+  openBtn.style.cssText = `
+    position:fixed;
+    top:15px;
+    left:15px;
+    padding:14px 18px;
+    background:#241723;
+    color:#fff;
+    border:1px solid #c9a55a;
+    border-radius:12px;
+    z-index:999998;
+    cursor:pointer;
+  `;
+
+  document.body.appendChild(openBtn);
+
+  const partSelect = editor.querySelector("#hfPart");
+  const sizeSlider = editor.querySelector("#hfSize");
+  const colorPicker = editor.querySelector("#hfColor");
+  const positionSlider = editor.querySelector("#hfPosition");
+
+  let selected = parts["Body"];
+
+  const original = {};
+
+  for (const name in parts) {
+
+    const p = parts[name];
+
+    original[name] = {
+      scale: p.scale.clone(),
+      position: p.position.clone(),
+      color: p.material.color.clone()
+    };
+
+  }
+
+  function selectPart(name){
+
+    selected = parts[name];
+
+    sizeSlider.value = selected.scale.x;
+
+    colorPicker.value = "#" +
+      selected.material.color.getHexString();
+
+    positionSlider.value = selected.position.y;
+
+  }
+
+  partSelect.onchange = function(){
+
+    selectPart(this.value);
+
+  };
+
+  sizeSlider.oninput = function(){
+
+    const v = Number(this.value);
+
+    selected.scale.set(v,v,v);
+
+  };
+
+  colorPicker.oninput = function(){
+
+    selected.material.color.set(this.value);
+
+  };
+
+  positionSlider.oninput = function(){
+
+    selected.position.y = Number(this.value);
+
+  };
+
+  editor.querySelector("#hfReset").onclick = function(){
+
+    const name = partSelect.value;
+
+    const p = parts[name];
+
+    p.scale.copy(original[name].scale);
+
+    p.position.copy(original[name].position);
+
+    p.material.color.copy(original[name].color);
+
+    selectPart(name);
+
+  };
+
+  openBtn.onclick = function(){
+
+    editor.style.display = "block";
+
+  };
+
+  editor.querySelector("#hfCloseEditor").onclick = function(){
+
+    editor.style.display = "none";
+
+  };
+
+  console.log("Character Studio Ready");
+
+})();
+/* ===== CHARACTER FACE DETAILS ===== */
+
+(function(){
+
+  const head = window.person1.children[1];
+
+  const face = new THREE.Group();
+  head.add(face);
+
+  function sphere(color, x, y, z, sx, sy, sz){
+
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 16, 16),
+      new THREE.MeshStandardMaterial({color: color})
+    );
+
+    mesh.position.set(x,y,z);
+    mesh.scale.set(sx,sy,sz);
+
+    face.add(mesh);
+    return mesh;
+  }
+
+  // Hair
+  sphere("#202020",0,0.20,0,3.8,2.2,3.5);
+
+  // Eyes
+  sphere("#ffffff",-0.12,0.02,0.28,0.5,0.5,0.3);
+  sphere("#ffffff",0.12,0.02,0.28,0.5,0.5,0.3);
+
+  // Pupils
+  sphere("#222222",-0.12,0.02,0.36,0.22,0.22,0.2);
+  sphere("#222222",0.12,0.02,0.36,0.22,0.22,0.2);
+
+  // Nose
+  sphere("#c99070",0,-0.06,0.36,0.3,0.45,0.3);
+
+  // Mouth
+  sphere("#8b3030",0,-0.16,0.34,0.5,0.15,0.2);
+
+  // Ears
+  sphere("#c99070",-0.28,0,0,0.45,0.6,0.4);
+  sphere("#c99070",0.28,0,0,0.45,0.6,0.4);
+
+})();
+
+/* ===== HANY & FATMA - CHARACTER DESIGNER ===== */
+
+(function(){
+
+  if(!window.person1){
+    alert("Character not found!");
+    return;
+  }
+
+  const p = window.person1;
+
+  const body = p.children[0];
+  const head = p.children[1];
+  const leftLeg = p.children[2];
+  const rightLeg = p.children[3];
+  const leftArm = p.children[4];
+  const rightArm = p.children[5];
+
+  const studio = document.createElement("div");
+
+  studio.style.cssText = `
+    position:fixed;
+    right:15px;
+    top:70px;
+    width:290px;
+    max-width:calc(100vw - 30px);
+    max-height:80vh;
+    overflow-y:auto;
+    background:#17121c;
+    color:white;
+    padding:20px;
+    border-radius:18px;
+    border:1px solid #d6b56c;
+    z-index:999999;
+    font-family:Arial;
+    display:none;
+  `;
+
+  studio.innerHTML = `
+    <h2 style="text-align:center;color:#d6b56c">
+      CHARACTER DESIGNER
+    </h2>
+
+    <hr style="border-color:#66523a">
+
+    <h3>Hair</h3>
+    <label>Hair Color</label>
+    <input type="color" id="cdHair" value="#202020"
+      style="width:100%;height:40px">
+
+    <h3>Shirt</h3>
+    <label>Shirt Color</label>
+    <input type="color" id="cdShirt" value="#243b65"
+      style="width:100%;height:40px">
+
+    <h3>Pants</h3>
+    <label>Pants Color</label>
+    <input type="color" id="cdPants" value="#222222"
+      style="width:100%;height:40px">
+
+    <h3>Body</h3>
+    <label>Body Color</label>
+    <input type="color" id="cdBody" value="#c99070"
+      style="width:100%;height:40px">
+
+    <label>Head Size</label>
+    <input type="range" id="cdHeadSize"
+      min="0.6" max="1.5" step="0.05" value="1"
+      style="width:100%">
+
+    <label>Body Size</label>
+    <input type="range" id="cdBodySize"
+      min="0.6" max="1.5" step="0.05" value="1"
+      style="width:100%">
+
+    <button id="cdClose" style="
+      margin-top:20px;
+      width:100%;
+      padding:13px;
+      background:#d6b56c;
+      color:#17121c;
+      border:0;
+      border-radius:10px;
+      font-weight:bold;
+      cursor:pointer;
+    ">CLOSE DESIGNER</button>
+  `;
+
+  document.body.appendChild(studio);
+
+  const button = document.createElement("button");
+
+  button.textContent = "👕 CHARACTER DESIGN";
+
+  button.style.cssText = `
+    position:fixed;
+    right:15px;
+    bottom:20px;
+    padding:14px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:12px;
+    z-index:999998;
+    cursor:pointer;
+  `;
+
+  document.body.appendChild(button);
+
+  // Clothing overlays
+  const shirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.31,0.27,0.75,24),
+    new THREE.MeshStandardMaterial({color:"#243b65"})
+  );
+
+  shirt.position.copy(body.position);
+  shirt.position.y += 0.02;
+  p.add(shirt);
+
+  const pantsL = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13,0.12,0.65,16),
+    new THREE.MeshStandardMaterial({color:"#222222"})
+  );
+
+  const pantsR = pantsL.clone();
+
+  pantsL.position.copy(leftLeg.position);
+  pantsR.position.copy(rightLeg.position);
+
+  p.add(pantsL);
+  p.add(pantsR);
+
+  // Color controls
+  studio.querySelector("#cdShirt").oninput = function(){
+    shirt.material.color.set(this.value);
+  };
+
+  studio.querySelector("#cdPants").oninput = function(){
+    pantsL.material.color.set(this.value);
+    pantsR.material.color.set(this.value);
+  };
+
+  studio.querySelector("#cdBody").oninput = function(){
+    body.material.color.set(this.value);
+    leftArm.material.color.set(this.value);
+    rightArm.material.color.set(this.value);
+  };
+
+  // Hair color
+  studio.querySelector("#cdHair").oninput = function(){
+
+    head.traverse(function(obj){
+
+      if(obj.isMesh && obj.material){
+        obj.material.color.set(this.value);
+      }
+
+    }.bind(this));
+
+  };
+
+  // Head scale
+  studio.querySelector("#cdHeadSize").oninput = function(){
+
+    const v = Number(this.value);
+    head.scale.set(v,v,v);
+
+  };
+
+  // Body scale
+  studio.querySelector("#cdBodySize").oninput = function(){
+
+    const v = Number(this.value);
+    body.scale.set(v,v,v);
+
+  };
+
+  button.onclick = function(){
+    studio.style.display = "block";
+  };
+
+  studio.querySelector("#cdClose").onclick = function(){
+    studio.style.display = "none";
+  };
+
+  console.log("Character Designer Loaded");
+
+})();
+
+/* ===== HANY CHARACTER STYLE ===== */
+
+(function(){
+
+  const person = window.person1;
+
+  if(!person || window.hanyStyleApplied) return;
+
+  window.hanyStyleApplied = true;
+
+  const head = person.children[1];
+  const leftLeg = person.children[2];
+  const rightLeg = person.children[3];
+
+  function makePart(parent, geometry, color, position, scale){
+
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshStandardMaterial({
+        color: color,
+        roughness: 0.85
+      })
+    );
+
+    mesh.position.set(...position);
+    mesh.scale.set(...scale);
+    mesh.castShadow = true;
+
+    parent.add(mesh);
+
+    return mesh;
+  }
+
+  // SHORT HAIR
+  const hair = makePart(
+    head,
+    new THREE.SphereGeometry(0.5,24,20),
+    "#202020",
+    [0,0.15,0],
+    [1.05,0.62,1.05]
+  );
+
+  // FRONT HAIR
+  const fringe = makePart(
+    head,
+    new THREE.SphereGeometry(0.25,20,16),
+    "#202020",
+    [0,-0.02,0.37],
+    [1.1,0.5,0.55]
+  );
+
+  // EYEBROWS
+  const browMaterial = new THREE.MeshStandardMaterial({
+    color:"#29201b"
+  });
+
+  const browGeometry = new THREE.BoxGeometry(0.12,0.035,0.035);
+
+  const brow1 = new THREE.Mesh(browGeometry,browMaterial);
+  brow1.position.set(-0.12,0.10,0.37);
+  head.add(brow1);
+
+  const brow2 = brow1.clone();
+  brow2.position.x = 0.12;
+  head.add(brow2);
+
+  // SHOES
+  const shoeMaterial = new THREE.MeshStandardMaterial({
+    color:"#151515",
+    roughness:0.9
+  });
+
+  function createShoe(leg){
+
+    const shoe = new THREE.Mesh(
+      new THREE.SphereGeometry(0.14,20,16),
+      shoeMaterial
+    );
+
+    shoe.position.copy(leg.position);
+    shoe.position.y -= 0.30;
+    shoe.position.z = 0.08;
+    shoe.scale.set(1.1,0.65,1.7);
+
+    person.add(shoe);
+
+    return shoe;
+  }
+
+  const shoe1 = createShoe(leftLeg);
+  const shoe2 = createShoe(rightLeg);
+
+  // HANY STYLE PANEL
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    left:15px;
+    bottom:75px;
+    width:230px;
+    padding:15px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:15px;
+    z-index:999997;
+    font-family:Arial;
+    display:none;
+  `;
+
+  panel.innerHTML = `
+    <h3 style="color:#d6b56c">HANY STYLE</h3>
+
+    <label>Hair Color</label>
+    <input id="hanyHair" type="color"
+      value="#202020"
+      style="width:100%;height:38px">
+
+    <label>Shoes Color</label>
+    <input id="hanyShoes" type="color"
+      value="#151515"
+      style="width:100%;height:38px">
+
+    <button id="hanyClose" style="
+      width:100%;
+      padding:10px;
+      margin-top:12px;
+      border:0;
+      border-radius:8px;
+      background:#d6b56c;
+      cursor:pointer;
+    ">CLOSE</button>
+  `;
+
+  document.body.appendChild(panel);
+
+  const open = document.createElement("button");
+
+  open.textContent = "👤 HANY STYLE";
+
+  open.style.cssText = `
+    position:fixed;
+    left:15px;
+    bottom:20px;
+    padding:13px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:10px;
+    z-index:999997;
+    cursor:pointer;
+  `;
+
+  document.body.appendChild(open);
+
+  panel.querySelector("#hanyHair").oninput = function(){
+
+    hair.material.color.set(this.value);
+    fringe.material.color.set(this.value);
+
+  };
+
+  panel.querySelector("#hanyShoes").oninput = function(){
+
+    shoeMaterial.color.set(this.value);
+
+  };
+
+  open.onclick = function(){
+    panel.style.display = "block";
+  };
+
+  panel.querySelector("#hanyClose").onclick = function(){
+    panel.style.display = "none";
+  };
+
+  console.log("HANY STYLE READY");
+
+})();
+
+/* ==========================================
+   HANY 3D MODEL IMPORTER - GLB
+   Add this block at the VERY END of your JS
+========================================== */
+
+(function(){
+
+  const oldPerson = window.person1;
+  let hanyAvatar = null;
+  let baseScale = 1;
+
+  // IMPORT PANEL
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    top:15px;
+    left:15px;
+    width:290px;
+    max-width:calc(100vw - 30px);
+    padding:16px;
+    background:rgba(23,18,27,.97);
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:15px;
+    z-index:999999;
+    font-family:Arial,sans-serif;
+    box-sizing:border-box;
+  `;
+
+  panel.innerHTML = `
+    <h3 style="color:#d6b56c;text-align:center">
+      HANY 3D MODEL
+    </h3>
+
+    <label>Choose your GLB file</label>
+
+    <input
+      id="hanyGLBFile"
+      type="file"
+      accept=".glb,model/gltf-binary"
+      style="width:100%;margin:12px 0;color:white"
+    >
+
+    <div id="hanyGLBStatus"
+      style="font-size:13px;color:#d6b56c;line-height:1.6">
+      Select the saved Hany GLB model.
+    </div>
+
+    <hr style="border-color:#66523a;margin:15px 0">
+
+    <label>Character Size</label>
+    <input id="hanyModelSize"
+      type="range"
+      min="0.5"
+      max="1.8"
+      step="0.05"
+      value="1"
+      style="width:100%">
+
+    <label>Rotate Character</label>
+    <input id="hanyModelRotation"
+      type="range"
+      min="0"
+      max="360"
+      step="5"
+      value="0"
+      style="width:100%">
+
+    <button id="hanyModelReset" style="
+      width:100%;
+      padding:11px;
+      margin-top:12px;
+      background:#d6b56c;
+      color:#17121c;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">RESET POSITION</button>
+  `;
+
+  document.body.appendChild(panel);
+
+  const fileInput = panel.querySelector("#hanyGLBFile");
+  const status = panel.querySelector("#hanyGLBStatus");
+  const sizeControl = panel.querySelector("#hanyModelSize");
+  const rotationControl = panel.querySelector("#hanyModelRotation");
+
+  // LOAD GLTF LOADER
+  async function getGLTFLoader(){
+
+    if(THREE.GLTFLoader){
+      return THREE.GLTFLoader;
+    }
+
+    const revision = parseInt(THREE.REVISION,10) || 160;
+
+    // Older Three.js versions
+    if(revision <= 147){
+
+      try{
+
+        await new Promise((resolve,reject)=>{
+
+          const script = document.createElement("script");
+
+          script.src =
+            `https://cdn.jsdelivr.net/npm/three@0.${revision}.0/examples/js/loaders/GLTFLoader.js`;
+
+          script.onload = resolve;
+          script.onerror = reject;
+
+          document.head.appendChild(script);
+
+        });
+
+        if(THREE.GLTFLoader){
+          return THREE.GLTFLoader;
+        }
+
+      }catch(error){
+        console.warn("Legacy loader unavailable, trying module loader.");
+      }
+    }
+
+    // Modern Three.js versions
+    const module = await import(
+      `https://esm.sh/three@0.${revision}.0/examples/jsm/loaders/GLTFLoader.js?bundle`
+    );
+
+    return module.GLTFLoader;
+  }
+
+  // FILE SELECTION
+  fileInput.addEventListener("change",async function(){
+
+    const file = this.files[0];
+
+    if(!file) return;
+
+    if(!file.name.toLowerCase().endsWith(".glb")){
+      status.textContent = "Please choose a GLB file.";
+      return;
+    }
+
+    status.textContent = "Loading 3D model...";
+
+    try{
+
+      const LoaderClass = await getGLTFLoader();
+
+      const loader = new LoaderClass();
+
+      const buffer = await file.arrayBuffer();
+
+      loader.parse(
+        buffer,
+        "",
+        function(gltf){
+
+          const model = gltf.scene || gltf.scenes[0];
+
+          if(!model){
+            status.textContent = "No 3D model found in this file.";
+            return;
+          }
+
+          // REMOVE PREVIOUS IMPORT
+          if(hanyAvatar){
+            scene.remove(hanyAvatar);
+          }
+
+          // MEASURE MODEL
+          model.updateMatrixWorld(true);
+
+          const bounds = new THREE.Box3().setFromObject(model);
+
+          const dimensions = bounds.getSize(
+            new THREE.Vector3()
+          );
+
+          const center = bounds.getCenter(
+            new THREE.Vector3()
+          );
+
+          if(!dimensions.y || dimensions.y <= 0){
+            status.textContent = "Invalid model dimensions.";
+            return;
+          }
+
+          // CENTER MODEL AND PLACE FEET ON FLOOR
+          model.position.x -= center.x;
+          model.position.z -= center.z;
+          model.position.y -= bounds.min.y;
+
+          model.traverse(function(object){
+
+            if(object.isMesh){
+              object.castShadow = true;
+              object.receiveShadow = true;
+              object.frustumCulled = false;
+            }
+
+          });
+
+          // CREATE CHARACTER HOLDER
+          hanyAvatar = new THREE.Group();
+
+          hanyAvatar.add(model);
+
+          // NORMALIZE HEIGHT
+          baseScale = 1.75 / dimensions.y;
+
+          hanyAvatar.scale.setScalar(baseScale);
+
+          // PLACE HANY INSIDE THE ROOM
+          hanyAvatar.position.set(0,0,-35);
+
+          scene.add(hanyAvatar);
+
+          // REMOVE OLD BASIC HUMAN
+          if(oldPerson && oldPerson.parent){
+            oldPerson.parent.remove(oldPerson);
+          }
+
+          // UPDATE MODEL REFERENCE
+          window.hany3DModel = hanyAvatar;
+          window.person1 = hanyAvatar;
+
+          // REMOVE OLD PRIMITIVE CHARACTER EDITORS
+          const oldButtons = [
+            "🎨 CREATE PERSON",
+            "👕 CHARACTER DESIGN",
+            "👤 HANY STYLE"
+          ];
+
+          document.querySelectorAll("button").forEach(function(button){
+
+            if(oldButtons.includes(button.textContent.trim())){
+              button.remove();
+            }
+
+          });
+
+          const oldHeadings = [
+            "CHARACTER STUDIO",
+            "CHARACTER DESIGNER",
+            "HANY STYLE"
+          ];
+
+          document.querySelectorAll("div").forEach(function(element){
+
+            const first = element.firstElementChild;
+
+            if(first && oldHeadings.includes(first.textContent.trim())){
+              element.remove();
+            }
+
+          });
+
+          // RESET CONTROLS
+          sizeControl.value = 1;
+          rotationControl.value = 0;
+
+          status.textContent =
+            "♥ HANY MODEL SUCCESSFULLY IMPORTED!";
+
+          console.log("HANY GLB imported successfully.");
+
+        },
+
+        function(error){
+
+          console.error(error);
+
+          status.textContent =
+            "Could not read this GLB file. Check the file and try again.";
+
+        }
+      );
+
+    }catch(error){
+
+      console.error(error);
+
+      status.textContent =
+        "Loader error: " + error.message;
+
+    }
+
+  });
+
+  // SIZE CONTROL
+  sizeControl.addEventListener("input",function(){
+
+    if(!hanyAvatar) return;
+
+    hanyAvatar.scale.setScalar(
+      baseScale * Number(this.value)
+    );
+
+  });
+
+  // ROTATION CONTROL
+  rotationControl.addEventListener("input",function(){
+
+    if(!hanyAvatar) return;
+
+    hanyAvatar.rotation.y =
+      Number(this.value) * Math.PI / 180;
+
+  });
+
+  // RESET
+  panel.querySelector("#hanyModelReset").onclick = function(){
+
+    if(!hanyAvatar) return;
+
+    sizeControl.value = 1;
+    rotationControl.value = 0;
+
+    hanyAvatar.scale.setScalar(baseScale);
+    hanyAvatar.rotation.y = 0;
+    hanyAvatar.position.set(0,0,-35);
+
+  };
+
+  console.log("HANY GLB IMPORTER READY");
+
+})();
+
+/* =========================================
+   FATMA 3D MODEL - HANY & FATMA HOME
+   ADD AT THE VERY END OF JS
+========================================= */
+
+(function(){
+
+  let fatmaAvatar = null;
+  let baseScale = 1;
+
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    top:15px;
+    right:15px;
+    width:290px;
+    max-width:calc(100vw - 30px);
+    padding:16px;
+    background:rgba(23,18,27,.97);
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:15px;
+    z-index:999999;
+    font-family:Arial,sans-serif;
+    box-sizing:border-box;
+  `;
+
+  panel.innerHTML = `
+    <h3 style="color:#d6b56c;text-align:center">
+      ♥ FATMA 3D MODEL
+    </h3>
+
+    <label>Choose Fatma GLB File</label>
+
+    <input
+      id="fatmaGLBFile"
+      type="file"
+      accept=".glb,model/gltf-binary"
+      style="width:100%;margin:12px 0;color:white"
+    >
+
+    <div id="fatmaStatus"
+      style="font-size:13px;color:#d6b56c;line-height:1.6">
+      Select Fatma's 3D model.
+    </div>
+
+    <hr style="border-color:#66523a;margin:15px 0">
+
+    <label>Character Size</label>
+    <input id="fatmaSize"
+      type="range"
+      min="0.5"
+      max="1.8"
+      step="0.05"
+      value="1"
+      style="width:100%">
+
+    <label>Rotate Fatma</label>
+    <input id="fatmaRotation"
+      type="range"
+      min="0"
+      max="360"
+      step="5"
+      value="0"
+      style="width:100%">
+
+    <button id="fatmaReset" style="
+      width:100%;
+      padding:11px;
+      margin-top:12px;
+      background:#d6b56c;
+      color:#17121c;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">RESET COUPLE POSITION</button>
+  `;
+
+  document.body.appendChild(panel);
+
+  const fileInput = panel.querySelector("#fatmaGLBFile");
+  const status = panel.querySelector("#fatmaStatus");
+  const sizeControl = panel.querySelector("#fatmaSize");
+  const rotationControl = panel.querySelector("#fatmaRotation");
+
+  async function getLoader(){
+
+    if(window.HFGLTFLoader){
+      return window.HFGLTFLoader;
+    }
+
+    if(THREE.GLTFLoader){
+      window.HFGLTFLoader = THREE.GLTFLoader;
+      return THREE.GLTFLoader;
+    }
+
+    const revision = parseInt(THREE.REVISION,10) || 160;
+
+    if(revision <= 147){
+
+      await new Promise((resolve,reject)=>{
+
+        const script = document.createElement("script");
+
+        script.src =
+          `https://cdn.jsdelivr.net/npm/three@0.${revision}.0/examples/js/loaders/GLTFLoader.js`;
+
+        script.onload = resolve;
+        script.onerror = reject;
+
+        document.head.appendChild(script);
+
+      });
+
+      window.HFGLTFLoader = THREE.GLTFLoader;
+
+      return THREE.GLTFLoader;
+    }
+
+    const module = await import(
+      `https://esm.sh/three@0.${revision}.0/examples/jsm/loaders/GLTFLoader.js?bundle`
+    );
+
+    window.HFGLTFLoader = module.GLTFLoader;
+
+    return module.GLTFLoader;
+  }
+
+  fileInput.addEventListener("change",async function(){
+
+    const file = this.files[0];
+
+    if(!file) return;
+
+    status.textContent = "Loading Fatma...";
+
+    try{
+
+      const LoaderClass = await getLoader();
+
+      const loader = new LoaderClass();
+
+      const buffer = await file.arrayBuffer();
+
+      loader.parse(
+        buffer,
+        "",
+        function(gltf){
+
+          const model = gltf.scene || gltf.scenes[0];
+
+          if(!model){
+            status.textContent = "No model found.";
+            return;
+          }
+
+          model.updateMatrixWorld(true);
+
+          const bounds = new THREE.Box3().setFromObject(model);
+
+          const dimensions = bounds.getSize(
+            new THREE.Vector3()
+          );
+
+          const center = bounds.getCenter(
+            new THREE.Vector3()
+          );
+
+          if(!dimensions.y || dimensions.y <= 0){
+            status.textContent = "Invalid model dimensions.";
+            return;
+          }
+
+          // CENTER MODEL AND PLACE FEET ON FLOOR
+          model.position.x -= center.x;
+          model.position.y -= bounds.min.y;
+          model.position.z -= center.z;
+
+          model.traverse(function(object){
+
+            if(object.isMesh){
+              object.castShadow = true;
+              object.receiveShadow = true;
+              object.frustumCulled = false;
+            }
+
+          });
+
+          // REMOVE PREVIOUS FATMA MODEL
+          if(fatmaAvatar){
+            scene.remove(fatmaAvatar);
+          }
+
+          fatmaAvatar = new THREE.Group();
+
+          fatmaAvatar.add(model);
+
+          // FATMA CHARACTER HEIGHT
+          baseScale = 1.68 / dimensions.y;
+
+          fatmaAvatar.scale.setScalar(baseScale);
+
+          // COUPLE POSITION
+          const hany = window.hany3DModel;
+
+          if(hany){
+            hany.position.set(-1.05,0,-35);
+            fatmaAvatar.position.set(1.05,0,-35);
+          }else{
+            fatmaAvatar.position.set(0,0,-35);
+          }
+
+          scene.add(fatmaAvatar);
+
+          window.fatma3DModel = fatmaAvatar;
+
+          sizeControl.value = 1;
+          rotationControl.value = 0;
+
+          status.textContent =
+            "♥ FATMA SUCCESSFULLY JOINED HANY!";
+
+          console.log("FATMA GLB imported successfully.");
+
+        },
+
+        function(error){
+
+          console.error(error);
+
+          status.textContent = "Could not load Fatma's model.";
+
+        }
+      );
+
+    }catch(error){
+
+      console.error(error);
+
+      status.textContent =
+        "Loader error: " + error.message;
+
+    }
+
+  });
+
+  sizeControl.addEventListener("input",function(){
+
+    if(!fatmaAvatar) return;
+
+    fatmaAvatar.scale.setScalar(
+      baseScale * Number(this.value)
+    );
+
+  });
+
+  rotationControl.addEventListener("input",function(){
+
+    if(!fatmaAvatar) return;
+
+    fatmaAvatar.rotation.y =
+      Number(this.value) * Math.PI / 180;
+
+  });
+
+  panel.querySelector("#fatmaReset").onclick = function(){
+
+    if(!fatmaAvatar) return;
+
+    const hany = window.hany3DModel;
+
+    if(hany){
+      hany.position.set(-1.05,0,-35);
+      fatmaAvatar.position.set(1.05,0,-35);
+    }else{
+      fatmaAvatar.position.set(0,0,-35);
+    }
+
+    fatmaAvatar.scale.setScalar(baseScale);
+
+    fatmaAvatar.rotation.y = 0;
+
+    sizeControl.value = 1;
+    rotationControl.value = 0;
+
+  };
+
+  console.log("FATMA 3D IMPORTER READY");
+
+})();
+
+/* ==========================================
+   HANY & FATMA - TOGETHER MODE
+========================================== */
+
+(function(){
+
+  if(window.coupleSceneActive) return;
+  window.coupleSceneActive = true;
+
+  let together = false;
+
+  // CREATE TEXT LABEL
+  function createLabel(text){
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 128;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.font = "bold 65px Georgia";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.shadowColor = "#d6b56c";
+    ctx.shadowBlur = 18;
+    ctx.fillStyle = "#ffe4b0";
+
+    ctx.fillText(text,256,64);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const material = new THREE.MeshBasicMaterial({
+      map:texture,
+      transparent:true,
+      depthWrite:false,
+      side:THREE.DoubleSide
+    });
+
+    const label = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.3,0.33),
+      material
+    );
+
+    label.visible = false;
+    scene.add(label);
+
+    return label;
+  }
+
+  // NAMES
+  const hanyName = createLabel("HANY");
+  const fatmaName = createLabel("FATMA");
+
+  // HEART
+  const heartCanvas = document.createElement("canvas");
+  heartCanvas.width = 256;
+  heartCanvas.height = 256;
+
+  const hctx = heartCanvas.getContext("2d");
+
+  hctx.font = "210px Georgia";
+  hctx.textAlign = "center";
+  hctx.fillStyle = "#ff8eaa";
+  hctx.shadowColor = "#ff8eaa";
+  hctx.shadowBlur = 30;
+  hctx.fillText("♥",128,205);
+
+  const heartTexture = new THREE.CanvasTexture(heartCanvas);
+  heartTexture.colorSpace = THREE.SRGBColorSpace;
+
+  const heart = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.65,0.65),
+    new THREE.MeshBasicMaterial({
+      map:heartTexture,
+      transparent:true,
+      depthWrite:false,
+      side:THREE.DoubleSide
+    })
+  );
+
+  heart.visible = false;
+  scene.add(heart);
+
+  // ROMANTIC LIGHT
+  const coupleLight = new THREE.PointLight(
+    0xff91b5,
+    1.5,
+    7
+  );
+
+  coupleLight.position.set(0,2,-35);
+  scene.add(coupleLight);
+
+  // CONTROL PANEL
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    left:50%;
+    bottom:20px;
+    transform:translateX(-50%);
+    background:rgba(23,18,27,.96);
+    border:1px solid #d6b56c;
+    border-radius:15px;
+    padding:12px;
+    z-index:1000000;
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    justify-content:center;
+    width:min(370px,calc(100vw - 30px));
+    box-sizing:border-box;
+    font-family:Arial;
+  `;
+
+  panel.innerHTML = `
+    <button id="coupleTogether" style="
+      flex:1;
+      min-width:140px;
+      padding:13px 8px;
+      background:#d6b56c;
+      color:#211a23;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">♥ TOGETHER MOMENT</button>
+
+    <button id="coupleReturn" style="
+      flex:1;
+      min-width:110px;
+      padding:13px 8px;
+      background:#443344;
+      color:white;
+      border:1px solid #d6b56c;
+      border-radius:9px;
+      cursor:pointer;
+    ">RETURN</button>
+
+    <div id="coupleStatus" style="
+      width:100%;
+      text-align:center;
+      color:#e8c995;
+      font-size:12px;
+    ">HANY & FATMA ♥</div>
+  `;
+
+  document.body.appendChild(panel);
+
+  const status = panel.querySelector("#coupleStatus");
+
+  panel.querySelector("#coupleTogether").onclick = function(){
+
+    if(!window.hany3DModel || !window.fatma3DModel){
+
+      status.textContent = "Please load both characters first.";
+      return;
+
+    }
+
+    together = true;
+
+    status.textContent = "♥ Together forever ♥";
+
+  };
+
+  panel.querySelector("#coupleReturn").onclick = function(){
+
+    together = false;
+
+    status.textContent = "Welcome back to your places ♥";
+
+  };
+
+  // SMOOTH MOVEMENT
+  function updateCouple(){
+
+    requestAnimationFrame(updateCouple);
+
+    const hany = window.hany3DModel;
+    const fatma = window.fatma3DModel;
+
+    if(!hany || !fatma){
+
+      heart.visible = false;
+      hanyName.visible = false;
+      fatmaName.visible = false;
+
+      return;
+
+    }
+
+    const targetHany = together ? -0.78 : -1.05;
+    const targetFatma = together ? 0.78 : 1.05;
+
+    hany.position.x +=
+      (targetHany - hany.position.x) * 0.035;
+
+    fatma.position.x +=
+      (targetFatma - fatma.position.x) * 0.035;
+
+    const centerX =
+      (hany.position.x + fatma.position.x) / 2;
+
+    // NAME POSITIONS
+    hanyName.position.set(
+      hany.position.x,
+      2.15,
+      -34.35
+    );
+
+    fatmaName.position.set(
+      fatma.position.x,
+      2.15,
+      -34.35
+    );
+
+    hanyName.visible = true;
+    fatmaName.visible = true;
+
+    // FLOATING HEART
+    heart.position.set(
+      centerX,
+      2.65 + Math.sin(performance.now()*0.002)*0.08,
+      -34.3
+    );
+
+    const pulse = 1 +
+      Math.sin(performance.now()*0.003)*0.09;
+
+    heart.scale.set(pulse,pulse,1);
+    heart.visible = true;
+
+  }
+
+  updateCouple();
+
+  console.log("TOGETHER MODE READY ♥");
+
+})();
+
+/* ==========================================
+   FATMA MISSING LEGS FIX
+   Add directly to existing GLB character
+========================================== */
+
+(function(){
+
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    right:15px;
+    bottom:90px;
+    width:270px;
+    max-width:calc(100vw - 30px);
+    padding:16px;
+    background:rgba(23,18,27,.97);
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:15px;
+    z-index:1000001;
+    font-family:Arial,sans-serif;
+    box-sizing:border-box;
+  `;
+
+  panel.innerHTML = `
+    <h3 style="color:#d6b56c;text-align:center">
+      FATMA BODY FIX ♥
+    </h3>
+
+    <p style="font-size:13px;line-height:1.6">
+      Load Fatma's original GLB first, then add her legs.
+    </p>
+
+    <button id="addFatmaLegs" style="
+      width:100%;
+      padding:13px;
+      background:#d6b56c;
+      color:#211a23;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">ADD FATMA LEGS</button>
+
+    <label style="display:block;margin-top:15px">
+      Pants Color
+    </label>
+
+    <input id="fatmaPantsColor" type="color"
+      value="#26242b"
+      style="width:100%;height:38px">
+
+    <label style="display:block;margin-top:10px">
+      Shoes Color
+    </label>
+
+    <input id="fatmaShoesColor" type="color"
+      value="#121115"
+      style="width:100%;height:38px">
+
+    <div id="fatmaLegStatus"
+      style="margin-top:12px;color:#d6b56c;font-size:13px">
+      Waiting for Fatma...
+    </div>
+  `;
+
+  document.body.appendChild(panel);
+
+  let legGroup = null;
+  let pantsMaterial = null;
+  let shoesMaterial = null;
+
+  const status = panel.querySelector("#fatmaLegStatus");
+
+  panel.querySelector("#addFatmaLegs").onclick = function(){
+
+    const avatar = window.fatma3DModel;
+
+    if(!avatar || !avatar.children.length){
+
+      status.textContent =
+        "Please load Fatma's GLB first!";
+
+      return;
+    }
+
+    // IMPORTED ORIGINAL MODEL ROOT
+    const modelRoot = avatar.children[0];
+
+    // REMOVE PREVIOUS LEGS IF REBUILDING
+    if(legGroup){
+      modelRoot.remove(legGroup);
+
+      legGroup.traverse(function(obj){
+        if(obj.geometry) obj.geometry.dispose();
+      });
+    }
+
+    legGroup = new THREE.Group();
+    legGroup.name = "FATMA_ADDED_LEGS";
+
+    // MATERIALS
+    pantsMaterial = new THREE.MeshStandardMaterial({
+      color: panel.querySelector("#fatmaPantsColor").value,
+      roughness: 0.95,
+      metalness: 0
+    });
+
+    shoesMaterial = new THREE.MeshStandardMaterial({
+      color: panel.querySelector("#fatmaShoesColor").value,
+      roughness: 0.9,
+      metalness: 0
+    });
+
+    // WAIST / UPPER TROUSERS
+    const waist = new THREE.Mesh(
+      new THREE.SphereGeometry(1,24,20),
+      pantsMaterial
+    );
+
+    waist.scale.set(0.12,0.105,0.075);
+    waist.position.set(0,-0.13,0);
+    legGroup.add(waist);
+
+    // CREATE TWO TROUSER LEGS
+    function createTrouserLeg(x){
+
+      const geometry = new THREE.CylinderGeometry(
+        0.075,  // top radius
+        0.055,  // bottom radius
+        0.43,   // height
+        24,
+        4
+      );
+
+      const leg = new THREE.Mesh(
+        geometry,
+        pantsMaterial
+      );
+
+      leg.position.set(x,-0.285,0);
+      leg.castShadow = true;
+      leg.receiveShadow = true;
+
+      legGroup.add(leg);
+
+    }
+
+    createTrouserLeg(-0.105);
+    createTrouserLeg(0.105);
+
+    // CREATE SHOES
+    function createShoe(x){
+
+      const shoe = new THREE.Mesh(
+        new THREE.SphereGeometry(1,24,18),
+        shoesMaterial
+      );
+
+      shoe.position.set(x,-0.47,0.055);
+      shoe.scale.set(0.055,0.029,0.105);
+
+      shoe.castShadow = true;
+      shoe.receiveShadow = true;
+
+      legGroup.add(shoe);
+
+    }
+
+    createShoe(-0.105);
+    createShoe(0.105);
+
+    // ATTACH TO FATMA'S ORIGINAL MODEL
+    modelRoot.add(legGroup);
+
+    window.fatmaLegParts = legGroup;
+
+    status.textContent =
+      "♥ FATMA LEGS ADDED SUCCESSFULLY!";
+
+    console.log("Fatma legs added.");
+
+  };
+
+  // PANTS COLOR CONTROL
+  panel.querySelector("#fatmaPantsColor").oninput =
+    function(){
+
+      if(pantsMaterial){
+        pantsMaterial.color.set(this.value);
+      }
+
+    };
+
+  // SHOES COLOR CONTROL
+  panel.querySelector("#fatmaShoesColor").oninput =
+    function(){
+
+      if(shoesMaterial){
+        shoesMaterial.color.set(this.value);
+      }
+
+    };
+
+  console.log("FATMA BODY FIX READY");
+
+})();
+
+/* ==========================================
+   HANY & FATMA HOME
+   MEMORY MANAGER - PHOTO & STORY EDITOR
+========================================== */
+
+(function(){
+
+  if(window.hfMemoryManagerLoaded) return;
+  window.hfMemoryManagerLoaded = true;
+
+  if(typeof memories === "undefined" || !memories.length){
+    console.error("Memory system not found.");
+    return;
+  }
+
+  const STORAGE_KEY = "hf_home_memories_v1";
+
+  let savedItems = [];
+  let selectedIndex = 0;
+  let pendingPhoto = null;
+
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw){
+      savedItems = JSON.parse(raw) || [];
+    }
+  }catch(e){
+    console.warn("Could not read saved memories.",e);
+  }
+
+  // DRAW ORIGINAL STYLE MEMORY CARD
+  function drawTextCard(memory){
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#40303b";
+    ctx.fillRect(0,0,512,512);
+
+    ctx.strokeStyle = "#d5b17a";
+    ctx.lineWidth = 18;
+    ctx.strokeRect(20,20,472,472);
+
+    ctx.strokeStyle = "#f3dfc5";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(42,42,428,428);
+
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f4dfc6";
+    ctx.font = "42px Georgia";
+
+    const words = memory.title.split(" ");
+    const lines = [];
+    let line = "";
+
+    for(const word of words){
+      const test = line ? line+" "+word : word;
+
+      if(ctx.measureText(test).width > 400){
+        lines.push(line);
+        line = word;
+      }else{
+        line = test;
+      }
+    }
+
+    if(line) lines.push(line);
+
+    const startY = 220 - ((lines.length-1)*27);
+
+    lines.forEach((text,i)=>{
+      ctx.fillText(text,256,startY+i*55);
+    });
+
+    ctx.font = "65px Georgia";
+    ctx.fillStyle = "#d5b17a";
+    ctx.fillText("♥",256,355);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const material = memory.picture.material;
+
+    if(material.map) material.map.dispose();
+
+    material.map = texture;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
+  }
+
+  // LOAD PHOTO INTO MEMORY FRAME
+  function applyPhoto(memory,dataURL){
+
+    return new Promise((resolve,reject)=>{
+
+      const image = new Image();
+
+      image.onload = function(){
+
+        const texture = new THREE.Texture(image);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+
+        const material = memory.picture.material;
+
+        if(material.map) material.map.dispose();
+
+        material.map = texture;
+        material.color.set(0xffffff);
+        material.needsUpdate = true;
+
+        resolve();
+
+      };
+
+      image.onerror = reject;
+      image.src = dataURL;
+
+    });
+
+  }
+
+  // COMPRESS PHOTO FOR BROWSER STORAGE
+  function compressPhoto(file){
+
+    return new Promise((resolve,reject)=>{
+
+      const image = new Image();
+      const url = URL.createObjectURL(file);
+
+      image.onload = function(){
+
+        const size = 720;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+
+        const ctx = canvas.getContext("2d");
+
+        const side = Math.min(image.width,image.height);
+        const sx = (image.width-side)/2;
+        const sy = (image.height-side)/2;
+
+        ctx.drawImage(
+          image,
+          sx,sy,side,side,
+          0,0,size,size
+        );
+
+        URL.revokeObjectURL(url);
+
+        resolve(canvas.toDataURL("image/jpeg",0.7));
+
+      };
+
+      image.onerror = function(){
+        URL.revokeObjectURL(url);
+        reject(new Error("Image could not be opened."));
+      };
+
+      image.src = url;
+
+    });
+
+  }
+
+  // RESTORE PREVIOUSLY SAVED MEMORIES
+  async function restoreMemories(){
+
+    for(let i=0;i<memories.length;i++){
+
+      const item = savedItems[i];
+
+      if(!item) continue;
+
+      const memory = memories[i];
+
+      if(item.title) memory.title = item.title;
+      if(item.message) memory.message = item.message;
+
+      if(item.photo){
+        try{
+          await applyPhoto(memory,item.photo);
+        }catch(e){
+          console.warn("Could not restore photo",i,e);
+        }
+      }else{
+        drawTextCard(memory);
+      }
+
+    }
+
+  }
+
+  restoreMemories();
+
+  // USER INTERFACE
+  const button = document.createElement("button");
+
+  button.textContent = "♥ MEMORY MANAGER";
+
+  button.style.cssText = `
+    position:fixed;
+    right:15px;
+    bottom:20px;
+    padding:13px 16px;
+    background:#17121c;
+    color:#fff;
+    border:1px solid #d6b56c;
+    border-radius:12px;
+    z-index:1000002;
+    cursor:pointer;
+    font-weight:bold;
+  `;
+
+  document.body.appendChild(button);
+
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    right:15px;
+    top:50%;
+    transform:translateY(-50%);
+    width:320px;
+    max-width:calc(100vw - 30px);
+    max-height:85vh;
+    overflow:auto;
+    padding:18px;
+    background:rgba(23,18,27,.98);
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:17px;
+    z-index:1000003;
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+    display:none;
+  `;
+
+  panel.innerHTML = `
+    <h2 style="color:#d6b56c;text-align:center">
+      ♥ OUR MEMORIES
+    </h2>
+
+    <label>Select Memory</label>
+
+    <select id="hfMemorySelect" style="
+      width:100%;
+      padding:11px;
+      margin:10px 0;
+      border-radius:8px;
+      box-sizing:border-box;
+    "></select>
+
+    <label>Memory Title</label>
+
+    <input id="hfMemoryTitle"
+      style="
+        width:100%;
+        padding:11px;
+        margin:8px 0 14px;
+        box-sizing:border-box;
+        border-radius:8px;
+      "
+      maxlength="55">
+
+    <label>Our Story</label>
+
+    <textarea id="hfMemoryMessage"
+      rows="5"
+      style="
+        width:100%;
+        padding:11px;
+        margin:8px 0 14px;
+        box-sizing:border-box;
+        border-radius:8px;
+        resize:vertical;
+      "
+    ></textarea>
+
+    <label>Upload Real Photo</label>
+
+    <input id="hfMemoryPhoto"
+      type="file"
+      accept="image/*"
+      style="
+        width:100%;
+        margin:12px 0;
+        color:white;
+      ">
+
+    <div id="hfMemoryStatus"
+      style="
+        color:#d6b56c;
+        font-size:12px;
+        line-height:1.6;
+        margin:10px 0;
+      ">
+      Choose a photo or edit your story.
+    </div>
+
+    <button id="hfMemorySave" style="
+      width:100%;
+      padding:13px;
+      background:#d6b56c;
+      color:#17121c;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">SAVE MEMORY ♥</button>
+
+    <button id="hfMemoryText" style="
+      width:100%;
+      padding:11px;
+      margin-top:9px;
+      background:#443344;
+      color:white;
+      border:1px solid #d6b56c;
+      border-radius:9px;
+      cursor:pointer;
+    ">RESTORE TEXT CARD</button>
+
+    <button id="hfMemoryClose" style="
+      width:100%;
+      padding:11px;
+      margin-top:9px;
+      background:#29232d;
+      color:white;
+      border:0;
+      border-radius:9px;
+      cursor:pointer;
+    ">CLOSE</button>
+  `;
+
+  document.body.appendChild(panel);
+
+  const select = panel.querySelector("#hfMemorySelect");
+  const titleInput = panel.querySelector("#hfMemoryTitle");
+  const messageInput = panel.querySelector("#hfMemoryMessage");
+  const photoInput = panel.querySelector("#hfMemoryPhoto");
+  const status = panel.querySelector("#hfMemoryStatus");
+
+  memories.forEach((memory,i)=>{
+
+    const option = document.createElement("option");
+
+    option.value = i;
+    option.textContent = (i+1)+". "+memory.title;
+
+    select.appendChild(option);
+
+  });
+
+  function loadSelectedMemory(){
+
+    selectedIndex = Number(select.value);
+
+    const memory = memories[selectedIndex];
+
+    titleInput.value = memory.title;
+    messageInput.value = memory.message;
+
+    photoInput.value = "";
+    pendingPhoto = null;
+
+    status.textContent = "Editing: "+memory.title;
+
+  }
+
+  select.addEventListener("change",loadSelectedMemory);
+
+  photoInput.addEventListener("change",async function(){
+
+    const file = this.files[0];
+
+    if(!file) return;
+
+    if(!file.type.startsWith("image/")){
+      status.textContent = "Please select an image.";
+      return;
+    }
+
+    status.textContent = "Preparing your photo...";
+
+    try{
+
+      pendingPhoto = await compressPhoto(file);
+
+      status.textContent =
+        "Photo ready. Press SAVE MEMORY to apply it.";
+
+    }catch(error){
+
+      status.textContent = "Could not process this image.";
+
+    }
+
+  });
+
+  // SAVE TEXT AND PHOTO
+  panel.querySelector("#hfMemorySave").onclick = async function(){
+
+    const memory = memories[selectedIndex];
+
+    const newTitle = titleInput.value.trim();
+    const newMessage = messageInput.value.trim();
+
+    if(!newTitle || !newMessage){
+      status.textContent = "Please enter a title and story.";
+      return;
+    }
+
+    const previous = savedItems[selectedIndex] || {};
+
+    const item = {
+      title:newTitle,
+      message:newMessage,
+      photo:pendingPhoto !== null
+        ? pendingPhoto
+        : (previous.photo || null)
+    };
+
+    status.textContent = "Saving memory...";
+
+    memory.title = newTitle;
+    memory.message = newMessage;
+
+    try{
+
+      if(item.photo){
+        await applyPhoto(memory,item.photo);
+      }else{
+        drawTextCard(memory);
+      }
+
+      savedItems[selectedIndex] = item;
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(savedItems)
+      );
+
+      // Refresh dropdown
+      select.options[selectedIndex].textContent =
+        (selectedIndex+1)+". "+newTitle;
+
+      pendingPhoto = null;
+      photoInput.value = "";
+
+      status.textContent =
+        "♥ MEMORY SAVED SUCCESSFULLY!";
+
+    }catch(error){
+
+      status.textContent =
+        "Storage full or photo error. Try a smaller photo.";
+
+      console.error(error);
+
+    }
+
+  };
+
+  // RESTORE TEXT CARD
+  panel.querySelector("#hfMemoryText").onclick = function(){
+
+    const memory = memories[selectedIndex];
+
+    memory.title = titleInput.value.trim() || memory.title;
+
+    const item = savedItems[selectedIndex] || {};
+
+    item.title = memory.title;
+    item.message = messageInput.value.trim();
+    item.photo = null;
+
+    memory.message = item.message;
+
+    savedItems[selectedIndex] = item;
+
+    drawTextCard(memory);
+
+    try{
+
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(savedItems)
+      );
+
+      status.textContent = "Original memory card restored.";
+
+    }catch(error){
+
+      status.textContent = "Could not save this change.";
+
+    }
+
+  };
+
+  button.onclick = function(){
+
+    panel.style.display = "block";
+    button.style.display = "none";
+
+  };
+
+  panel.querySelector("#hfMemoryClose").onclick = function(){
+
+    panel.style.display = "none";
+    button.style.display = "block";
+
+  };
+
+  loadSelectedMemory();
+
+  console.log("MEMORY MANAGER READY ♥");
+
+})();
+
+/* ==========================================
+   HANY & FATMA HOME
+   MEMORY MANAGER - INDEXEDDB FIX
+========================================== */
+
+(function(){
+
+  if(window.hfMemoryManagerFixed) return;
+  window.hfMemoryManagerFixed = true;
+
+  if(!Array.isArray(memories) || !memories.length){
+    console.error("Memory system unavailable.");
+    return;
+  }
+
+  const DB_NAME = "HanyFatmaHomePhotos";
+  const STORE_NAME = "memoryPhotos";
+
+  let db = null;
+  let selectedIndex = 0;
+  let pendingPhoto = null;
+  let currentRecord = null;
+
+  // HIDE OLD BROKEN MANAGER
+  document.querySelectorAll("button").forEach(button=>{
+    if(button.textContent.trim() === "♥ MEMORY MANAGER"){
+      button.style.display = "none";
+    }
+  });
+
+  document.querySelectorAll("div").forEach(div=>{
+    const heading = div.querySelector("h2");
+    if(heading && heading.textContent.includes("OUR MEMORIES")){
+      div.style.display = "none";
+    }
+  });
+
+  // OPEN DATABASE
+  function openDatabase(){
+
+    return new Promise((resolve,reject)=>{
+
+      const request = indexedDB.open(DB_NAME,1);
+
+      request.onupgradeneeded = function(){
+
+        const database = request.result;
+
+        if(!database.objectStoreNames.contains(STORE_NAME)){
+          database.createObjectStore(STORE_NAME,{
+            keyPath:"id"
+          });
+        }
+
+      };
+
+      request.onsuccess = function(){
+        db = request.result;
+        resolve(db);
+      };
+
+      request.onerror = function(){
+        reject(request.error);
+      };
+
+    });
+
+  }
+
+  // SAVE MEMORY
+  function saveRecord(record){
+
+    return new Promise((resolve,reject)=>{
+
+      const transaction = db.transaction(
+        STORE_NAME,
+        "readwrite"
+      );
+
+      transaction.objectStore(STORE_NAME).put(record);
+
+      transaction.oncomplete = ()=>resolve();
+      transaction.onerror = ()=>reject(transaction.error);
+      transaction.onabort = ()=>reject(transaction.error);
+
+    });
+
+  }
+
+  // READ MEMORY
+  function readRecord(index){
+
+    return new Promise((resolve,reject)=>{
+
+      const transaction = db.transaction(
+        STORE_NAME,
+        "readonly"
+      );
+
+      const request = transaction.objectStore(STORE_NAME)
+        .get("memory_" + index);
+
+      request.onsuccess = ()=>resolve(request.result || null);
+      request.onerror = ()=>reject(request.error);
+
+    });
+
+  }
+
+  // IMAGE PROCESSING
+  function preparePhoto(file){
+
+    return new Promise((resolve,reject)=>{
+
+      const image = new Image();
+      const url = URL.createObjectURL(file);
+
+      image.onload = function(){
+
+        const maxSide = 1600;
+
+        const scale = Math.min(
+          1,
+          maxSide / Math.max(image.width,image.height)
+        );
+
+        const width = Math.round(image.width * scale);
+        const height = Math.round(image.height * scale);
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = width;
+        canvas.height = height;
+
+        const context = canvas.getContext("2d");
+
+        context.drawImage(
+          image,
+          0,
+          0,
+          width,
+          height
+        );
+
+        URL.revokeObjectURL(url);
+
+        canvas.toBlob(
+          blob=>{
+
+            if(blob){
+              resolve(blob);
+            }else{
+              reject(new Error("Image processing failed."));
+            }
+
+          },
+          "image/jpeg",
+          0.88
+        );
+
+      };
+
+      image.onerror = function(){
+        URL.revokeObjectURL(url);
+        reject(new Error("Could not read image."));
+      };
+
+      image.src = url;
+
+    });
+
+  }
+
+  // APPLY PHOTO TO MEMORY FRAME
+  function applyPhoto(memory,blob){
+
+    return new Promise((resolve,reject)=>{
+
+      const url = URL.createObjectURL(blob);
+      const image = new Image();
+
+      image.onload = function(){
+
+        const texture = new THREE.Texture(image);
+
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+
+        const material = memory.picture.material;
+
+        if(material.map){
+          material.map.dispose();
+        }
+
+        material.map = texture;
+        material.color.set(0xffffff);
+        material.needsUpdate = true;
+
+        URL.revokeObjectURL(url);
+
+        resolve();
+
+      };
+
+      image.onerror = function(){
+
+        URL.revokeObjectURL(url);
+        reject(new Error("Could not display photo."));
+
+      };
+
+      image.src = url;
+
+    });
+
+  }
+
+  // RESTORE TEXT FRAME
+  function applyTextCard(memory){
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 512;
+    canvas.height = 512;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#40303b";
+    ctx.fillRect(0,0,512,512);
+
+    ctx.strokeStyle = "#d5b17a";
+    ctx.lineWidth = 18;
+    ctx.strokeRect(20,20,472,472);
+
+    ctx.strokeStyle = "#f3dfc5";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(42,42,428,428);
+
+    ctx.fillStyle = "#f4dfc6";
+    ctx.font = "42px Georgia";
+    ctx.textAlign = "center";
+
+    const words = memory.title.split(" ");
+    const lines = [];
+
+    let line = "";
+
+    for(const word of words){
+
+      const test = line ? line+" "+word : word;
+
+      if(ctx.measureText(test).width > 400){
+        lines.push(line);
+        line = word;
+      }else{
+        line = test;
+      }
+
+    }
+
+    if(line) lines.push(line);
+
+    const startY = 220 - (lines.length-1)*28;
+
+    lines.forEach((text,i)=>{
+      ctx.fillText(text,256,startY+i*55);
+    });
+
+    ctx.font = "65px Georgia";
+    ctx.fillStyle = "#d5b17a";
+    ctx.fillText("♥",256,355);
+
+    const texture = new THREE.CanvasTexture(canvas);
+
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const material = memory.picture.material;
+
+    if(material.map){
+      material.map.dispose();
+    }
+
+    material.map = texture;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
+
+  }
+
+  // LOAD EXISTING SAVED MEMORIES
+  async function restoreAll(){
+
+    for(let i=0;i<memories.length;i++){
+
+      const record = await readRecord(i);
+
+      if(!record) continue;
+
+      memories[i].title = record.title;
+      memories[i].message = record.message;
+
+      if(record.photo){
+        await applyPhoto(memories[i],record.photo);
+      }else{
+        applyTextCard(memories[i]);
+      }
+
+    }
+
+  }
+
+  // BUILD NEW PANEL
+  const button = document.createElement("button");
+
+  button.textContent = "♥ MEMORY MANAGER";
+
+  button.style.cssText = `
+    position:fixed;
+    right:15px;
+    bottom:20px;
+    padding:13px 16px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:12px;
+    z-index:1000005;
+    cursor:pointer;
+    font-weight:bold;
+  `;
+
+  document.body.appendChild(button);
+
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    right:15px;
+    top:50%;
+    transform:translateY(-50%);
+    width:330px;
+    max-width:calc(100vw - 30px);
+    max-height:85vh;
+    overflow:auto;
+    padding:18px;
+    background:rgba(23,18,27,.98);
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:17px;
+    z-index:1000006;
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+    display:none;
+  `;
+
+  panel.innerHTML = `
+    <h2 style="color:#d6b56c;text-align:center">
+      OUR MEMORIES ♥
+    </h2>
+
+    <label>Choose Memory</label>
+
+    <select id="fixedMemorySelect" style="
+      width:100%;
+      padding:12px;
+      margin:10px 0;
+      border-radius:8px;
+    "></select>
+
+    <label>Title</label>
+
+    <input id="fixedMemoryTitle"
+      maxlength="55"
+      style="
+        width:100%;
+        padding:12px;
+        margin:8px 0 14px;
+        box-sizing:border-box;
+        border-radius:8px;
+      ">
+
+    <label>Our Story</label>
+
+    <textarea id="fixedMemoryStory"
+      rows="5"
+      style="
+        width:100%;
+        padding:12px;
+        margin:8px 0 14px;
+        box-sizing:border-box;
+        border-radius:8px;
+        resize:vertical;
+      "></textarea>
+
+    <label>Upload Original Photo</label>
+
+    <input id="fixedMemoryPhoto"
+      type="file"
+      accept="image/*"
+      style="
+        width:100%;
+        margin:12px 0;
+        color:white;
+      ">
+
+    <div id="fixedMemoryStatus" style="
+      color:#d6b56c;
+      font-size:13px;
+      line-height:1.7;
+      margin:12px 0;
+    ">Preparing memory manager...</div>
+
+    <button id="fixedMemorySave" style="
+      width:100%;
+      padding:14px;
+      background:#d6b56c;
+      color:#17121c;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">SAVE MEMORY ♥</button>
+
+    <button id="fixedMemoryRestore" style="
+      width:100%;
+      padding:11px;
+      margin-top:9px;
+      background:#443344;
+      color:white;
+      border:1px solid #d6b56c;
+      border-radius:9px;
+      cursor:pointer;
+    ">RESTORE ORIGINAL FRAME</button>
+
+    <button id="fixedMemoryClose" style="
+      width:100%;
+      padding:11px;
+      margin-top:9px;
+      background:#29232d;
+      color:white;
+      border:0;
+      border-radius:9px;
+      cursor:pointer;
+    ">CLOSE</button>
+  `;
+
+  document.body.appendChild(panel);
+
+  const select = panel.querySelector("#fixedMemorySelect");
+  const titleInput = panel.querySelector("#fixedMemoryTitle");
+  const storyInput = panel.querySelector("#fixedMemoryStory");
+  const photoInput = panel.querySelector("#fixedMemoryPhoto");
+  const status = panel.querySelector("#fixedMemoryStatus");
+
+  memories.forEach((memory,i)=>{
+
+    const option = document.createElement("option");
+
+    option.value = i;
+    option.textContent = (i+1) + ". " + memory.title;
+
+    select.appendChild(option);
+
+  });
+
+  async function loadSelected(){
+
+    selectedIndex = Number(select.value);
+
+    const memory = memories[selectedIndex];
+
+    currentRecord = await readRecord(selectedIndex);
+
+    titleInput.value =
+      currentRecord ? currentRecord.title : memory.title;
+
+    storyInput.value =
+      currentRecord ? currentRecord.message : memory.message;
+
+    pendingPhoto = null;
+    photoInput.value = "";
+
+    status.textContent = currentRecord
+      ? "Saved memory loaded."
+      : "Ready to add a photo and story.";
+
+  }
+
+  select.addEventListener("change",function(){
+
+    loadSelected().catch(console.error);
+
+  });
+
+  photoInput.addEventListener("change",async function(){
+
+    const file = this.files[0];
+
+    if(!file) return;
+
+    if(!file.type.startsWith("image/")){
+      status.textContent = "Please choose an image file.";
+      return;
+    }
+
+    status.textContent = "Preparing your photo...";
+
+    try{
+
+      pendingPhoto = await preparePhoto(file);
+
+      status.textContent =
+        "Photo ready! Press SAVE MEMORY ♥";
+
+    }catch(error){
+
+      console.error(error);
+
+      status.textContent =
+        "Could not process this image.";
+
+    }
+
+  });
+
+  // SAVE TO INDEXEDDB
+  panel.querySelector("#fixedMemorySave").onclick =
+    async function(){
+
+      const memory = memories[selectedIndex];
+
+      const title = titleInput.value.trim();
+      const message = storyInput.value.trim();
+
+      if(!title || !message){
+        status.textContent = "Please enter a title and story.";
+        return;
+      }
+
+      status.textContent = "Saving your memory...";
+
+      try{
+
+        const record = {
+          id:"memory_"+selectedIndex,
+          index:selectedIndex,
+          title:title,
+          message:message,
+          photo:pendingPhoto ||
+            (currentRecord ? currentRecord.photo : null)
+        };
+
+        await saveRecord(record);
+
+        memory.title = title;
+        memory.message = message;
+
+        if(record.photo){
+          await applyPhoto(memory,record.photo);
+        }else{
+          applyTextCard(memory);
+        }
+
+        currentRecord = record;
+        pendingPhoto = null;
+        photoInput.value = "";
+
+        select.options[selectedIndex].textContent =
+          (selectedIndex+1)+". "+title;
+
+        status.textContent =
+          "♥ SAVED SUCCESSFULLY! Full quality preserved.";
+
+      }catch(error){
+
+        console.error(error);
+
+        status.textContent =
+          "Browser storage error. Check available storage.";
+
+      }
+
+    };
+
+  // RESTORE TEXT FRAME
+  panel.querySelector("#fixedMemoryRestore").onclick =
+    async function(){
+
+      const memory = memories[selectedIndex];
+
+      try{
+
+        const record = {
+          id:"memory_"+selectedIndex,
+          index:selectedIndex,
+          title:titleInput.value.trim() || memory.title,
+          message:storyInput.value.trim() || memory.message,
+          photo:null
+        };
+
+        await saveRecord(record);
+
+        memory.title = record.title;
+        memory.message = record.message;
+
+        applyTextCard(memory);
+
+        currentRecord = record;
+        pendingPhoto = null;
+
+        photoInput.value = "";
+
+        status.textContent = "Original text frame restored.";
+
+      }catch(error){
+
+        status.textContent = "Could not restore frame.";
+        console.error(error);
+
+      }
+
+    };
+
+  button.onclick = function(){
+
+    panel.style.display = "block";
+    button.style.display = "none";
+
+  };
+
+  panel.querySelector("#fixedMemoryClose").onclick =
+    function(){
+
+      panel.style.display = "none";
+      button.style.display = "block";
+
+    };
+
+  // START DATABASE
+  openDatabase()
+    .then(async function(){
+
+      await restoreAll();
+      await loadSelected();
+
+      status.textContent =
+        "Memory Manager ready. Upload any photo.";
+
+      console.log("IndexedDB Memory Manager Ready.");
+
+    })
+    .catch(function(error){
+
+      console.error(error);
+
+      status.textContent =
+        "Could not open browser database.";
+
+    });
+
+})();
+
+/* ===== HANY & FATMA STORAGE DIAGNOSTIC ===== */
+
+(async function(){
+
+  const box = document.createElement("div");
+
+  box.style.cssText = `
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    width:310px;
+    max-width:90vw;
+    padding:20px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:15px;
+    z-index:9999999;
+    font-family:Arial;
+    line-height:1.7;
+    overflow-wrap:anywhere;
+  `;
+
+  box.innerHTML = `
+    <h3 style="color:#d6b56c">STORAGE TEST</h3>
+    <div id="hfTestResult">Testing browser storage...</div>
+  `;
+
+  document.body.appendChild(box);
+
+  const output = box.querySelector("#hfTestResult");
+
+  function show(message){
+    output.textContent = message;
+  }
+
+  try{
+
+    if(!window.indexedDB){
+      throw new Error("IndexedDB is not available.");
+    }
+
+    const estimate = navigator.storage?.estimate
+      ? await navigator.storage.estimate()
+      : null;
+
+    let database;
+
+    await new Promise((resolve,reject)=>{
+
+      const request = indexedDB.open(
+        "HF_STORAGE_DIAGNOSTIC_V1",1
+      );
+
+      request.onupgradeneeded = function(){
+        request.result.createObjectStore(
+          "test",{keyPath:"id"}
+        );
+      };
+
+      request.onsuccess = function(){
+        database = request.result;
+        resolve();
+      };
+
+      request.onerror = function(){
+        reject(request.error);
+      };
+
+    });
+
+    await new Promise((resolve,reject)=>{
+
+      const transaction = database.transaction(
+        "test","readwrite"
+      );
+
+      transaction.objectStore("test").put({
+        id:"photo_test",
+        photo:new Blob(
+          [new Uint8Array(256 * 1024)],
+          {type:"image/jpeg"}
+        )
+      });
+
+      transaction.oncomplete = resolve;
+      transaction.onerror = ()=>reject(transaction.error);
+      transaction.onabort = ()=>reject(transaction.error);
+
+    });
+
+    database.close();
+
+    let report = "SUCCESS: Browser storage works!";
+
+    if(estimate){
+
+      const free = estimate.quota - estimate.usage;
+
+      report +=
+        "\nAvailable: "+
+        (free / (1024*1024)).toFixed(1)+
+        " MB";
+
+    }
+
+    show(report);
+
+  }catch(error){
+
+    console.error("Storage diagnostic:",error);
+
+    show(
+      "FAILED: "+
+      error.name+
+      "\n"+
+      error.message
+    );
+
+  }
+
+})();
+
+/* ===== HANY & FATMA - REAL DATABASE TEST ===== */
+
+(async function(){
+
+  const old = document.getElementById("hfRealStorageTest");
+  if(old) old.remove();
+
+  const box = document.createElement("div");
+
+  box.id = "hfRealStorageTest";
+
+  box.style.cssText = `
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-50%);
+    width:320px;
+    max-width:90vw;
+    padding:20px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:15px;
+    z-index:9999999;
+    font-family:Arial;
+    white-space:pre-wrap;
+    overflow-wrap:anywhere;
+  `;
+
+  box.textContent = "Testing IndexedDB...";
+  document.body.appendChild(box);
+
+  try{
+
+    if(!window.indexedDB){
+      throw new Error("IndexedDB unavailable.");
+    }
+
+    const db = await new Promise((resolve,reject)=>{
+
+      const request = indexedDB.open(
+        "HF_REAL_TEST_V2",1
+      );
+
+      request.onupgradeneeded = function(){
+
+        request.result.createObjectStore(
+          "photos",
+          {keyPath:"id"}
+        );
+
+      };
+
+      request.onsuccess = ()=>resolve(request.result);
+      request.onerror = ()=>reject(request.error);
+      request.onblocked = ()=>reject(
+        new Error("Database opening blocked.")
+      );
+
+    });
+
+    const testBlob = new Blob(
+      [new Uint8Array(1024 * 1024)],
+      {type:"image/jpeg"}
+    );
+
+    await new Promise((resolve,reject)=>{
+
+      const tx = db.transaction("photos","readwrite");
+
+      tx.objectStore("photos").put({
+        id:"test_photo",
+        image:testBlob
+      });
+
+      tx.oncomplete = resolve;
+      tx.onerror = ()=>reject(tx.error);
+      tx.onabort = ()=>reject(tx.error);
+
+    });
+
+    const saved = await new Promise((resolve,reject)=>{
+
+      const tx = db.transaction("photos","readonly");
+
+      const request = tx.objectStore("photos")
+        .get("test_photo");
+
+      request.onsuccess = ()=>resolve(request.result);
+      request.onerror = ()=>reject(request.error);
+
+    });
+
+    db.close();
+
+    if(!saved || !saved.image){
+      throw new Error("Saved image could not be retrieved.");
+    }
+
+    box.style.borderColor = "#55cc88";
+
+    box.textContent =
+      "SUCCESS!\n\n" +
+      "IndexedDB is working.\n" +
+      "1 MB image saved and retrieved.\n\n" +
+      "Photo storage is available.";
+
+  }catch(error){
+
+    console.error("Real storage test:",error);
+
+    box.style.borderColor = "#ff6666";
+
+    box.textContent =
+      "FAILED!\n\n" +
+      "Error: "+error.name+
+      "\n\n"+error.message;
+
+  }
+
+})();
+
+/* ==========================================
+   HANY & FATMA HOME
+   MEMORY MANAGER V3 - SESSION + BACKUP
+   NO INDEXEDDB / NO LOCALSTORAGE
+========================================== */
+
+(function(){
+
+  if(window.hfMemoryManagerV3) return;
+  window.hfMemoryManagerV3 = true;
+
+  if(typeof memories === "undefined" || !memories.length){
+    alert("Memory system not found.");
+    return;
+  }
+
+  // HIDE OLD BROKEN MANAGERS
+  document.querySelectorAll("button").forEach(b=>{
+    if(b.textContent.includes("MEMORY MANAGER")){
+      b.style.display = "none";
+    }
+  });
+
+  document.querySelectorAll("div").forEach(d=>{
+    const h = d.querySelector(":scope > h2");
+
+    if(h && h.textContent.includes("OUR MEMORIES")){
+      d.style.display = "none";
+    }
+  });
+
+  const store = {
+    version: 3,
+    items: {}
+  };
+
+  window.hfMemorySessionStore = store;
+
+  let selectedIndex = 0;
+  let pendingPhoto = null;
+
+  // TEXT FRAME DESIGN
+  function drawTextCard(memory){
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#40303b";
+    ctx.fillRect(0,0,512,512);
+
+    ctx.strokeStyle = "#d5b17a";
+    ctx.lineWidth = 18;
+    ctx.strokeRect(20,20,472,472);
+
+    ctx.strokeStyle = "#f3dfc5";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(42,42,428,428);
+
+    ctx.fillStyle = "#f4dfc6";
+    ctx.textAlign = "center";
+    ctx.font = "42px Georgia";
+
+    const words = memory.title.split(" ");
+    const lines = [];
+    let line = "";
+
+    for(const word of words){
+
+      const test = line ? line+" "+word : word;
+
+      if(ctx.measureText(test).width > 400){
+        lines.push(line);
+        line = word;
+      }else{
+        line = test;
+      }
+    }
+
+    if(line) lines.push(line);
+
+    const startY = 220 - (lines.length-1)*28;
+
+    lines.forEach((t,i)=>{
+      ctx.fillText(t,256,startY+i*55);
+    });
+
+    ctx.font = "65px Georgia";
+    ctx.fillStyle = "#d5b17a";
+    ctx.fillText("♥",256,355);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+
+    const material = memory.picture.material;
+
+    if(material.map) material.map.dispose();
+
+    material.map = texture;
+    material.color.set(0xffffff);
+    material.needsUpdate = true;
+  }
+
+  // APPLY PHOTO DIRECTLY
+  function applyPhoto(memory,dataURL){
+
+    return new Promise((resolve,reject)=>{
+
+      const image = new Image();
+
+      image.onload = function(){
+
+        const texture = new THREE.Texture(image);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.needsUpdate = true;
+
+        const material = memory.picture.material;
+
+        if(material.map) material.map.dispose();
+
+        material.map = texture;
+        material.color.set(0xffffff);
+        material.needsUpdate = true;
+
+        resolve();
+      };
+
+      image.onerror = ()=>reject(
+        new Error("Could not display this photo.")
+      );
+
+      image.src = dataURL;
+    });
+  }
+
+  // READ IMAGE WITHOUT COMPRESSING
+  function readPhoto(file){
+
+    return new Promise((resolve,reject)=>{
+
+      const reader = new FileReader();
+
+      reader.onload = ()=>resolve(reader.result);
+      reader.onerror = ()=>reject(reader.error);
+
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // USER INTERFACE
+  const button = document.createElement("button");
+
+  button.textContent = "♥ MEMORY MANAGER";
+
+  button.style.cssText = `
+    position:fixed;
+    right:15px;
+    bottom:20px;
+    padding:13px 16px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:12px;
+    z-index:1000010;
+    cursor:pointer;
+    font-weight:bold;
+  `;
+
+  document.body.appendChild(button);
+
+  const panel = document.createElement("div");
+
+  panel.style.cssText = `
+    position:fixed;
+    right:15px;
+    top:50%;
+    transform:translateY(-50%);
+    width:330px;
+    max-width:calc(100vw - 30px);
+    max-height:85vh;
+    overflow:auto;
+    padding:18px;
+    background:rgba(23,18,27,.98);
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:17px;
+    z-index:1000011;
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+    display:none;
+  `;
+
+  panel.innerHTML = `
+    <h2 style="color:#d6b56c;text-align:center">
+      OUR MEMORIES ♥
+    </h2>
+
+    <label>Select Memory</label>
+
+    <select id="v3Select" style="
+      width:100%;
+      padding:11px;
+      margin:10px 0;
+      border-radius:8px;
+    "></select>
+
+    <label>Memory Title</label>
+
+    <input id="v3Title" maxlength="55" style="
+      width:100%;
+      padding:11px;
+      margin:8px 0 14px;
+      box-sizing:border-box;
+      border-radius:8px;
+    ">
+
+    <label>Our Story</label>
+
+    <textarea id="v3Story" rows="5" style="
+      width:100%;
+      padding:11px;
+      margin:8px 0 14px;
+      box-sizing:border-box;
+      border-radius:8px;
+    "></textarea>
+
+    <label>Choose Original Photo</label>
+
+    <input id="v3Photo" type="file"
+      accept="image/*"
+      style="width:100%;margin:12px 0;color:white">
+
+    <div id="v3Status" style="
+      color:#d6b56c;
+      font-size:13px;
+      line-height:1.7;
+      margin:10px 0;
+    ">Ready.</div>
+
+    <button id="v3Save" style="
+      width:100%;
+      padding:13px;
+      background:#d6b56c;
+      color:#17121c;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">SAVE MEMORY ♥</button>
+
+    <hr style="border-color:#66523a;margin:16px 0">
+
+    <button id="v3Export" style="
+      width:100%;
+      padding:12px;
+      background:#443344;
+      color:white;
+      border:1px solid #d6b56c;
+      border-radius:9px;
+      cursor:pointer;
+    ">DOWNLOAD BACKUP</button>
+
+    <label style="display:block;margin-top:13px">
+      Restore a previous backup
+    </label>
+
+    <input id="v3Import" type="file"
+      accept=".json,application/json"
+      style="width:100%;margin:10px 0;color:white">
+
+    <button id="v3Restore" style="
+      width:100%;
+      padding:12px;
+      background:#443344;
+      color:white;
+      border:1px solid #d6b56c;
+      border-radius:9px;
+      cursor:pointer;
+    ">RESTORE BACKUP</button>
+
+    <button id="v3Close" style="
+      width:100%;
+      padding:11px;
+      margin-top:12px;
+      background:#29232d;
+      color:white;
+      border:0;
+      border-radius:9px;
+      cursor:pointer;
+    ">CLOSE</button>
+  `;
+
+  document.body.appendChild(panel);
+
+  const select = panel.querySelector("#v3Select");
+  const title = panel.querySelector("#v3Title");
+  const story = panel.querySelector("#v3Story");
+  const photo = panel.querySelector("#v3Photo");
+  const status = panel.querySelector("#v3Status");
+
+  // FILL MEMORY LIST
+  memories.forEach((memory,i)=>{
+
+    const option = document.createElement("option");
+
+    option.value = i;
+    option.textContent = (i+1)+". "+memory.title;
+
+    select.appendChild(option);
+  });
+
+  function loadMemory(){
+
+    selectedIndex = Number(select.value);
+
+    const memory = memories[selectedIndex];
+    const record = store.items[selectedIndex];
+
+    title.value = record ? record.title : memory.title;
+    story.value = record ? record.message : memory.message;
+
+    pendingPhoto = record ? record.photo : null;
+
+    photo.value = "";
+
+    status.textContent = record
+      ? "This memory has been edited in this session."
+      : "Ready to edit this memory.";
+  }
+
+  select.addEventListener("change",loadMemory);
+
+  // SELECT PHOTO
+  photo.addEventListener("change",async function(){
+
+    const file = this.files[0];
+
+    if(!file) return;
+
+    if(!file.type.startsWith("image/")){
+      status.textContent = "Select an image file.";
+      return;
+    }
+
+    status.textContent = "Reading your original photo...";
+
+    try{
+
+      pendingPhoto = await readPhoto(file);
+
+      status.textContent =
+        "Photo ready. Press SAVE MEMORY.";
+
+    }catch(error){
+
+      console.error(error);
+
+      status.textContent = "Could not read this image.";
+    }
+  });
+
+  // SAVE MEMORY IN CURRENT SESSION
+  panel.querySelector("#v3Save").onclick = async function(){
+
+    const memory = memories[selectedIndex];
+
+    const newTitle = title.value.trim();
+    const newStory = story.value.trim();
+
+    if(!newTitle || !newStory){
+      status.textContent = "Enter a title and story first.";
+      return;
+    }
+
+    status.textContent = "Applying memory...";
+
+    try{
+
+      const record = {
+        title:newTitle,
+        message:newStory,
+        photo:pendingPhoto
+      };
+
+      if(record.photo){
+        await applyPhoto(memory,record.photo);
+      }else{
+        drawTextCard({
+          ...memory,
+          title:newTitle
+        });
+      }
+
+      memory.title = newTitle;
+      memory.message = newStory;
+
+      store.items[selectedIndex] = record;
+
+      select.options[selectedIndex].textContent =
+        (selectedIndex+1)+". "+newTitle;
+
+      photo.value = "";
+
+      status.textContent =
+        "♥ MEMORY APPLIED SUCCESSFULLY!";
+
+    }catch(error){
+
+      console.error(error);
+
+      status.textContent =
+        "Error applying photo: "+error.message;
+    }
+  };
+
+  // EXPORT BACKUP
+  panel.querySelector("#v3Export").onclick = function(){
+
+    const backup = {
+      application:"Hany & Fatma Home",
+      version:3,
+      memories:store.items
+    };
+
+    const blob = new Blob(
+      [JSON.stringify(backup)],
+      {type:"application/json"}
+    );
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "Hany_Fatma_Memories_Backup.json";
+
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+
+    setTimeout(()=>URL.revokeObjectURL(url),5000);
+
+    status.textContent =
+      "Backup download requested. Keep this file safe.";
+  };
+
+  // IMPORT BACKUP
+  panel.querySelector("#v3Restore").onclick = async function(){
+
+    const file = panel.querySelector("#v3Import").files[0];
+
+    if(!file){
+      status.textContent = "Choose a backup JSON file first.";
+      return;
+    }
+
+    try{
+
+      const text = await file.text();
+      const backup = JSON.parse(text);
+
+      if(
+        !backup ||
+        backup.application !== "Hany & Fatma Home" ||
+        !backup.memories
+      ){
+        throw new Error("Invalid backup file.");
+      }
+
+      const entries = Object.entries(backup.memories);
+
+      for(const [index,record] of entries){
+
+        const i = Number(index);
+
+        if(!Number.isInteger(i) || !memories[i] || !record){
+          continue;
+        }
+
+        memories[i].title = record.title || memories[i].title;
+        memories[i].message = record.message || "";
+
+        if(record.photo){
+          await applyPhoto(memories[i],record.photo);
+        }else{
+          drawTextCard(memories[i]);
+        }
+
+        store.items[i] = record;
+
+        select.options[i].textContent =
+          (i+1)+". "+memories[i].title;
+      }
+
+      loadMemory();
+
+      status.textContent = "♥ BACKUP RESTORED SUCCESSFULLY!";
+
+    }catch(error){
+
+      console.error(error);
+
+      status.textContent =
+        "Backup restore failed: "+error.message;
+    }
+  };
+
+  button.onclick = function(){
+
+    panel.style.display = "block";
+    button.style.display = "none";
+  };
+
+  panel.querySelector("#v3Close").onclick = function(){
+
+    panel.style.display = "none";
+    button.style.display = "block";
+  };
+
+  loadMemory();
+
+  console.log("MEMORY MANAGER V3 READY ♥");
+
+})();
+
+/* ==========================================
+   HANY & FATMA HOME
+   FINAL CONTROL CENTER + CHARACTER BACKUP
+========================================== */
+
+(function(){
+
+  if(window.hfFinalControlsLoaded) return;
+  window.hfFinalControlsLoaded = true;
+
+  // REMOVE OLD TEST WINDOWS
+  [
+    "hfRealStorageTest",
+    "hfStorageTest"
+  ].forEach(id=>{
+    document.getElementById(id)?.remove();
+  });
+
+  // REMOVE OLD PRIMITIVE CHARACTER EDITORS
+  const obsoleteButtons = [
+    "🎨 CREATE PERSON",
+    "👕 CHARACTER DESIGN",
+    "👤 HANY STYLE"
+  ];
+
+  document.querySelectorAll("button").forEach(button=>{
+    if(obsoleteButtons.includes(button.textContent.trim())){
+      button.remove();
+    }
+  });
+
+  document.querySelectorAll("div").forEach(div=>{
+
+    const heading = div.querySelector(":scope > h2");
+
+    if(!heading) return;
+
+    const name = heading.textContent.trim();
+
+    if([
+      "CHARACTER STUDIO",
+      "CHARACTER DESIGNER",
+      "HANY STYLE"
+    ].includes(name)){
+      div.remove();
+    }
+
+    if(
+      name === "STORAGE TEST" ||
+      name === "OUR MEMORIES" &&
+      !div.querySelector("#v3Select")
+    ){
+      div.remove();
+    }
+
+  });
+
+  // FIND THE REAL PANEL CONTAINING A CONTROL
+  function findPanel(selector){
+
+    const control = document.querySelector(selector);
+
+    if(!control) return null;
+
+    let current = control;
+
+    while(current && current !== document.body){
+
+      if(getComputedStyle(current).position === "fixed"){
+        return current;
+      }
+
+      current = current.parentElement;
+    }
+
+    return control.parentElement;
+
+  }
+
+  // REGISTER PANELS
+  const definitions = [
+    ["#hanyGLBFile","HANY 3D MODEL"],
+    ["#fatmaGLBFile","FATMA 3D MODEL"],
+    ["#coupleTogether","TOGETHER MODE"],
+    ["#addFatmaLegs","FATMA BODY FIX"],
+    [
+      "#v3Select, #fixedMemorySelect, #hfMemorySelect",
+      "MEMORY MANAGER"
+    ]
+  ];
+
+  const registered = [];
+
+  definitions.forEach(([selector,label])=>{
+
+    const panel = findPanel(selector);
+
+    if(!panel || registered.some(item=>item.panel===panel)){
+      return;
+    }
+
+    registered.push({
+      panel,
+      label
+    });
+
+  });
+
+  // ADD CLOSE BUTTON TO EACH PANEL
+  registered.forEach(item=>{
+
+    const panel = item.panel;
+
+    panel.style.boxSizing = "border-box";
+
+    if(!panel.style.position){
+      panel.style.position = "fixed";
+    }
+
+    const close = document.createElement("button");
+
+    close.textContent = "×";
+    close.title = "Hide panel";
+
+    close.style.cssText = `
+      position:absolute;
+      top:7px;
+      right:8px;
+      width:31px;
+      height:31px;
+      background:#443344;
+      color:white;
+      border:1px solid #d6b56c;
+      border-radius:8px;
+      font-size:22px;
+      line-height:20px;
+      cursor:pointer;
+      z-index:20;
+    `;
+
+    close.onclick = function(){
+      panel.style.display = "none";
+    };
+
+    panel.appendChild(close);
+
+    // START WITH PANELS HIDDEN
+    panel.style.display = "none";
+
+  });
+
+  // MAIN CONTROL BUTTON
+  const mainButton = document.createElement("button");
+
+  mainButton.textContent = "☰ CONTROLS";
+
+  mainButton.style.cssText = `
+    position:fixed;
+    left:15px;
+    bottom:20px;
+    padding:13px 18px;
+    background:#17121c;
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:12px;
+    z-index:1000015;
+    font-weight:bold;
+    cursor:pointer;
+  `;
+
+  document.body.appendChild(mainButton);
+
+  // CONTROL DRAWER
+  const drawer = document.createElement("div");
+
+  drawer.style.cssText = `
+    position:fixed;
+    left:15px;
+    bottom:72px;
+    width:275px;
+    max-width:calc(100vw - 30px);
+    max-height:70vh;
+    overflow:auto;
+    padding:16px;
+    background:rgba(23,18,27,.98);
+    color:white;
+    border:1px solid #d6b56c;
+    border-radius:16px;
+    z-index:1000016;
+    box-sizing:border-box;
+    font-family:Arial,sans-serif;
+    display:none;
+  `;
+
+  drawer.innerHTML = `
+    <h3 style="color:#d6b56c;text-align:center">
+      HOME CONTROL CENTER
+    </h3>
+
+    <div id="hfPanelButtons"></div>
+
+    <hr style="border-color:#66523a;margin:15px 0">
+
+    <h4 style="color:#d6b56c">
+      CHARACTER BACKUP
+    </h4>
+
+    <button id="hfRestoreCouple" style="
+      width:100%;
+      padding:13px;
+      background:#d6b56c;
+      color:#17121c;
+      border:0;
+      border-radius:9px;
+      font-weight:bold;
+      cursor:pointer;
+    ">♥ RESTORE HANY & FATMA</button>
+
+    <input
+      type="file"
+      id="hfZipInput"
+      accept=".zip,application/zip"
+      style="display:none"
+    >
+
+    <div id="hfRestoreStatus" style="
+      margin-top:10px;
+      color:#d6b56c;
+      font-size:12px;
+      line-height:1.6;
+    ">
+      Keep your ZIP backup safe.
+    </div>
+
+    <button id="hfCloseControls" style="
+      width:100%;
+      padding:11px;
+      margin-top:14px;
+      background:#443344;
+      color:white;
+      border:0;
+      border-radius:9px;
+      cursor:pointer;
+    ">CLOSE MENU</button>
+  `;
+
+  document.body.appendChild(drawer);
+
+  // CREATE PANEL SHORTCUTS
+  const panelButtons = drawer.querySelector("#hfPanelButtons");
+
+  registered.forEach(item=>{
+
+    const btn = document.createElement("button");
+
+    btn.textContent = "OPEN " + item.label;
+
+    btn.style.cssText = `
+      width:100%;
+      padding:11px;
+      margin:5px 0;
+      background:#302432;
+      color:white;
+      border:1px solid #806447;
+      border-radius:9px;
+      cursor:pointer;
+      text-align:left;
+    `;
+
+    btn.onclick = function(){
+
+      item.panel.style.display = "block";
+      drawer.style.display = "none";
+
+    };
+
+    panelButtons.appendChild(btn);
+
+  });
+
+  // MENU OPEN / CLOSE
+  mainButton.onclick = function(){
+
+    drawer.style.display =
+      drawer.style.display === "none" ? "block" : "none";
+
+  };
+
+  drawer.querySelector("#hfCloseControls").onclick =
+    function(){
+      drawer.style.display = "none";
+    };
+
+  // LOAD JSZIP
+  async function getJSZip(){
+
+    if(window.JSZip) return window.JSZip;
+
+    await new Promise((resolve,reject)=>{
+
+      const script = document.createElement("script");
+
+      script.src =
+        "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js";
+
+      script.onload = resolve;
+      script.onerror = ()=>reject(
+        new Error("Could not load ZIP library.")
+      );
+
+      document.head.appendChild(script);
+
+    });
+
+    if(!window.JSZip){
+      throw new Error("ZIP library unavailable.");
+    }
+
+    return window.JSZip;
+
+  }
+
+  // GET GLTF LOADER
+  async function getGLTFLoader(){
+
+    if(window.HFGLTFLoader){
+      return window.HFGLTFLoader;
+    }
+
+    if(THREE.GLTFLoader){
+      return THREE.GLTFLoader;
+    }
+
+    const revision = parseInt(THREE.REVISION,10) || 160;
+
+    const module = await import(
+      `https://esm.sh/three@0.${revision}.0/examples/jsm/loaders/GLTFLoader.js?bundle`
+    );
+
+    window.HFGLTFLoader = module.GLTFLoader;
+
+    return module.GLTFLoader;
+
+  }
+
+  // PARSE GLB FILE
+  async function parseGLB(blob,LoaderClass){
+
+    const loader = new LoaderClass();
+    const buffer = await blob.arrayBuffer();
+
+    return new Promise((resolve,reject)=>{
+
+      loader.parse(
+        buffer,
+        "",
+        gltf=>resolve(gltf.scene || gltf.scenes[0]),
+        error=>reject(error)
+      );
+
+    });
+
+  }
+
+  // CREATE CHARACTER GROUP
+  async function createCharacter(
+    blob,
+    name,
+    height,
+    x
+  ){
+
+    const LoaderClass = await getGLTFLoader();
+
+    const model = await parseGLB(blob,LoaderClass);
+
+    if(!model){
+      throw new Error(name+" model is empty.");
+    }
+
+    model.updateMatrixWorld(true);
+
+    const bounds = new THREE.Box3().setFromObject(model);
+
+    const size = bounds.getSize(new THREE.Vector3());
+    const center = bounds.getCenter(new THREE.Vector3());
+
+    if(!size.y){
+      throw new Error(name+" has invalid dimensions.");
+    }
+
+    model.position.x -= center.x;
+    model.position.y -= bounds.min.y;
+    model.position.z -= center.z;
+
+    model.traverse(object=>{
+
+      if(object.isMesh){
+        object.castShadow = true;
+        object.receiveShadow = true;
+        object.frustumCulled = false;
+      }
+
+    });
+
+    const group = new THREE.Group();
+
+    group.name = name+"_3D_CHARACTER";
+
+    group.add(model);
+
+    group.scale.setScalar(height/size.y);
+
+    group.position.set(x,0,-35);
+
+    return group;
+
+  }
+
+  // RESTORE BOTH CHARACTERS FROM ONE ZIP
+  const zipInput = drawer.querySelector("#hfZipInput");
+
+  drawer.querySelector("#hfRestoreCouple").onclick =
+    function(){
+      zipInput.click();
+    };
+
+  zipInput.addEventListener("change",async function(){
+
+    const file = this.files[0];
+
+    if(!file) return;
+
+    const status = drawer.querySelector("#hfRestoreStatus");
+
+    status.textContent = "Reading character backup...";
+
+    try{
+
+      const JSZip = await getJSZip();
+
+      const zip = await JSZip.loadAsync(file);
+
+      const hanyFile = zip.file("Hany.glb");
+      const fatmaFile = zip.file("Fatma.glb");
+
+      if(!hanyFile || !fatmaFile){
+        throw new Error(
+          "ZIP must contain Hany.glb and Fatma.glb."
+        );
+      }
+
+      status.textContent = "Loading Hany and Fatma...";
+
+      const hanyBlob = await hanyFile.async("blob");
+      const fatmaBlob = await fatmaFile.async("blob");
+
+      const newHany = await createCharacter(
+        hanyBlob,
+        "HANY",
+        1.75,
+        -1.05
+      );
+
+      const newFatma = await createCharacter(
+        fatmaBlob,
+        "FATMA",
+        1.68,
+        1.05
+      );
+
+      // REMOVE PREVIOUS MODELS
+      const oldHany = window.hany3DModel || window.person1;
+      const oldFatma = window.fatma3DModel;
+
+      if(oldHany && oldHany.parent){
+        oldHany.parent.remove(oldHany);
+      }
+
+      if(oldFatma && oldFatma.parent){
+        oldFatma.parent.remove(oldFatma);
+      }
+
+      // REMOVE OLD BASIC PERSON IF PRESENT
+      if(
+        window.person1 &&
+        window.person1 !== oldHany &&
+        window.person1.parent
+      ){
+        window.person1.parent.remove(window.person1);
+      }
+
+      // ADD NEW CHARACTERS
+      scene.add(newHany);
+      scene.add(newFatma);
+
+      window.hany3DModel = newHany;
+      window.person1 = newHany;
+      window.fatma3DModel = newFatma;
+
+      status.textContent =
+        "♥ HANY & FATMA RESTORED SUCCESSFULLY!";
+
+      console.log("Couple backup restored.");
+
+    }catch(error){
+
+      console.error(error);
+
+      status.textContent =
+        "Restore error: "+error.message;
+
+    }
+
+    zipInput.value = "";
+
+  });
+
+  console.log("FINAL CONTROL CENTER READY ♥");
+
+})();
+
+/* ===== REMOVE ALL OLD STORAGE TEST WINDOWS ===== */
+
+(function(){
+
+  // Remove the newer diagnostic window
+  document.getElementById("hfRealStorageTest")?.remove();
+
+  // Remove the older diagnostic result
+  document.getElementById("hfTestResult")
+    ?.parentElement?.remove();
+
+  // Remove any remaining STORAGE TEST panel
+  document.querySelectorAll("div").forEach(div=>{
+
+    const heading = div.querySelector(":scope > h3");
+
+    if(
+      heading &&
+      heading.textContent.trim().includes("STORAGE TEST")
+    ){
+      div.remove();
+    }
+
+  });
+
+  console.log("OLD STORAGE TEST WINDOWS REMOVED");
+
+})();
+
+/* ==========================================
+   HANY & FATMA HOME
+   AUTO LOAD CHARACTERS FROM GITHUB
+========================================== */
+
+(async function(){
+
+  if(window.hfGitHubAutoLoadStarted) return;
+  window.hfGitHubAutoLoadStarted = true;
+
+  const status = document.createElement("div");
+
+  status.id = "hfGitHubLoadStatus";
+
+  status.style.cssText = `
+    position:fixed;
+    top:70px;
+    left:50%;
+    transform:translateX(-50%);
+    padding:12px 18px;
+    background:#17121c;
+    color:#d6b56c;
+    border:1px solid #d6b56c;
+    border-radius:12px;
+    z-index:999999;
+    font-family:Arial;
+    text-align:center;
+  `;
+
+  status.textContent = "♥ Loading Hany & Fatma...";
+
+  document.body.appendChild(status);
+
+  const BASE =
+    "https://raw.githubusercontent.com/hmohamedkhamees-ai/hany-fatma-home-models/main/";
+
+  async function loadLoader(){
+
+    if(window.HFGLTFLoader) return window.HFGLTFLoader;
+
+    const module = await import(
+      "https://esm.sh/three@0.160.0/examples/jsm/loaders/GLTFLoader.js?bundle"
+    );
+
+    window.HFGLTFLoader = module.GLTFLoader;
+
+    return module.GLTFLoader;
+
+  }
+
+  async function loadModel(url,name,height,x,z){
+
+    const LoaderClass = await loadLoader();
+
+    const loader = new LoaderClass();
+
+    const gltf = await new Promise((resolve,reject)=>{
+
+      loader.load(
+        url,
+        resolve,
+        undefined,
+        reject
+      );
+
+    });
+
+    const model = gltf.scene;
+
+    model.updateMatrixWorld(true);
+
+    const bounds = new THREE.Box3().setFromObject(model);
+
+    const size = bounds.getSize(new THREE.Vector3());
+
+    const center = bounds.getCenter(new THREE.Vector3());
+
+    if(!size.y){
+      throw new Error(name+" has invalid dimensions.");
+    }
+
+    model.position.x -= center.x;
+    model.position.y -= bounds.min.y;
+    model.position.z -= center.z;
+
+    model.traverse(obj=>{
+
+      if(obj.isMesh){
+
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+
+      }
+
+    });
+
+    const group = new THREE.Group();
+
+    group.name = name+"_MODEL";
+
+    group.add(model);
+
+    group.scale.setScalar(height/size.y);
+
+    group.position.set(x,0,z);
+
+    return group;
+
+  }
+
+  try{
+
+    status.textContent = "Loading Hany...";
+
+    const hany = await loadModel(
+      BASE+"Hany.glb",
+      "HANY",
+      1.75,
+      -1.05,
+      -35
+    );
+
+    status.textContent = "Loading Fatma...";
+
+    const fatma = await loadModel(
+      BASE+"Fatma.glb",
+      "FATMA",
+      1.68,
+      1.05,
+      -35
+    );
+
+    // REMOVE OLD MODELS IF PRESENT
+
+    [
+      window.hany3DModel,
+      window.fatma3DModel,
+      window.person1
+    ].forEach(old=>{
+
+      if(old && old.parent){
+        old.parent.remove(old);
+      }
+
+    });
+
+    // ADD MODELS TO SCENE
+
+    scene.add(hany);
+    scene.add(fatma);
+
+    window.hany3DModel = hany;
+    window.person1 = hany;
+    window.fatma3DModel = fatma;
+
+    status.textContent = "♥ HANY & FATMA ARE HOME!";
+
+    setTimeout(()=>{
+      status.remove();
+    },3500);
+
+    console.log("GitHub character loading complete.");
+
+  }catch(error){
+
+    console.error("Character loading error:",error);
+
+    status.textContent =
+      "Character loading failed: "+error.message;
+
+  }
+
+})();
+// ============================================
+// HANY & FATMA HOME - GITHUB MEMORY PHOTOS V1
+// ============================================
+
+(function () {
+  if (window.hfGitHubPhotosV1) {
+    console.log("GitHub photos script already started.");
+    return;
+  }
+
+  window.hfGitHubPhotosV1 = true;
+
+  const photoFiles = [
+    "WhatsApp Image 2026-11-29 at 7.51.06 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.11 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.12 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.43 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.43 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.44 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.44 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.45 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.45 PM (2).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.51.45 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.34 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.35 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.36 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.37 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.38 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.39 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.39 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.40 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.41 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.41 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.42 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.42 PM (2).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.42 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.43 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.43 PM (2).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.43 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.44 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.44 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.45 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.46 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.47 PM (1).jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.47 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.48 PM.jpeg",
+    "WhatsApp Image 2026-11-29 at 7.52.49 PM.jpeg"
+  ];
+
+  const baseURL =
+    "https://raw.githubusercontent.com/hmohamedkhamees-ai/hany-fatma-home-models/main/";
+
+  if (typeof memories === "undefined") {
+    console.error("Memories array not found.");
+    return;
+  }
+
+  if (typeof THREE === "undefined") {
+    console.error("THREE.js not found.");
+    return;
+  }
+
+  const total = Math.min(memories.length, photoFiles.length);
+  const loader = new THREE.TextureLoader();
+  loader.setCrossOrigin("anonymous");
+
+  let loaded = 0;
+  let failed = 0;
+
+  console.log("Starting GitHub memory photos:", total);
+
+  photoFiles.slice(0, total).forEach((filename, index) => {
+
+    const url = baseURL + encodeURIComponent(filename);
+
+    loader.load(
+      url,
+
+      function (texture) {
+
+        const memory = memories[index];
+
+        if (!memory || !memory.picture) {
+          failed++;
+          console.warn("Missing memory frame:", index + 1);
+          return;
+        }
+
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.anisotropy = 8;
+        texture.needsUpdate = true;
+
+        const material = memory.picture.material;
+
+        if (Array.isArray(material)) {
+          material.forEach(function (mat) {
+            mat.map = texture;
+            mat.color.set(0xffffff);
+            mat.needsUpdate = true;
+          });
+        } else {
+          material.map = texture;
+          material.color.set(0xffffff);
+          material.needsUpdate = true;
+        }
+
+        loaded++;
+
+        console.log(
+          "Photo loaded:",
+          loaded,
+          "/",
+          total,
+          filename
+        );
+
+        if (loaded + failed === total) {
+          console.log(
+            "MEMORY PHOTOS FINISHED:",
+            loaded,
+            "loaded,",
+            failed,
+            "failed"
+          );
+        }
+      },
+
+      undefined,
+
+      function (error) {
+        failed++;
+        console.error(
+          "Photo failed:",
+          index + 1,
+          filename,
+          error
+        );
+      }
+    );
+  });
+
+  console.log("GitHub photo loading initiated.");
+
+})();
+(async()=>{
+ const base="https://raw.githubusercontent.com/hmohamedkhamees-ai/hany-fatma-home-models/main/";
+ const api="https://api.github.com/repos/hmohamedkhamees-ai/hany-fatma-home-models/contents/";
+ const files=await (await fetch(api)).json();
+ const pics=files.filter(f=>/\.(jpe?g|png|webp)$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name));
+ const loader=new THREE.TextureLoader();
+ memories.forEach((m,i)=>{
+  if(!pics[i])return;
+  loader.load(base+encodeURIComponent(pics[i].name).replace(/'/g,"%27"),t=>{
+   t.colorSpace=THREE.SRGBColorSpace;
+   m.picture.material.map=t;
+   m.picture.material.color.set(0xffffff);
+   m.picture.material.needsUpdate=true;
+  });
+ });
+ console.log("Photos loading:",pics.length);
+})();
+
+/* HANY & FATMA HOME - LIVING ROOM */
+
+(()=>{
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
+const wood=mat("#79543b"), cream=mat("#e8d8c3"), dark=mat("#292929");
+const add=(g,x,y,z)=>{
+g.position.set(x,y,z);scene.add(g);return g;
+};
+const box=(w,h,d,m,x,y,z)=>{
+const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+o.position.set(x,y,z);scene.add(o);return o;
+};
+
+// RUG
+box(4,.04,3,mat("#c8b49c"),0,.03,1);
+
+// SOFA
+const sofa=new THREE.Group();
+const sMat=cream;
+const seat=new THREE.Mesh(new THREE.BoxGeometry(3,.35,1.15),sMat);
+seat.position.y=.48;sofa.add(seat);
+const back=new THREE.Mesh(new THREE.BoxGeometry(3,.8,.25),sMat);
+back.position.set(0,.95,-.42);sofa.add(back);
+[-1.35,1.35].forEach(x=>{
+const arm=new THREE.Mesh(new THREE.BoxGeometry(.3,.75,1.15),sMat);
+arm.position.set(x,.75,0);sofa.add(arm);
+});
+[-1.1,1.1].forEach(x=>{
+const leg=new THREE.Mesh(new THREE.BoxGeometry(.12,.25,.12),wood);
+leg.position.set(x,.12,.35);sofa.add(leg);
+});
+add(sofa,-1.5,0,1.2);
+
+// COFFEE TABLE
+box(1.5,.12,.8,wood,0,.48,1);
+[-.6,.6].forEach(x=>[-.28,.28].forEach(z=>{
+box(.08,.45,.08,wood,x,.22,1+z);
+}));
+
+// TV UNIT
+box(2.4,.4,.45,wood,0,.25,-3);
+box(2.1,1.2,.08,dark,0,1.15,-3.35);
+
+// DECOR
+box(.35,.5,.35,mat("#657957"),2,.25,1);
+box(.25,.4,.25,mat("#b89a70"),2.3,.2,1.2);
+
+// LIGHT
+const light=new THREE.PointLight("#ffdfb0",30,15);
+light.position.set(0,3,1);
+scene.add(light);
+
+})();
+
+/* WARM LIGHT FIX V2 */
+
+(()=>{
+scene.background=new THREE.Color("#211a17");
+scene.fog=new THREE.Fog("#211a17",35,100);
+
+scene.traverse(o=>{
+if(o.isLight){
+if(o.isPointLight && o.intensity>=20)o.intensity=3;
+if(o.isAmbientLight)o.intensity=1;
+if(o.isDirectionalLight)o.intensity=1;
+}
+if(o.isMesh && o.material){
+const m=o.material;
+if(m.color)m.color.multiplyScalar(.85);
+if(m.emissive)m.emissive.set("#000000");
+m.needsUpdate=true;
+}
+});
+
+scene.add(new THREE.AmbientLight(0xffd6a0,1.5));
+
+const hfWarmLight2=new THREE.PointLight(0xffb86b,8,20);
+hfWarmLight2.position.set(0,3,0);
+scene.add(hfWarmLight2);
+})();
+
+/* HANY & FATMA - SECRET ROOM V1 */
+(()=>{
+if(window.secretRoomV1)return;
+window.secretRoomV1=true;
+
+const secretPassword="fatoma";
+const oldPos=camera.position.clone();
+const forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+forward.y=0;forward.normalize();
+
+const doorPos=oldPos.clone().add(forward.multiplyScalar(4));
+doorPos.y=0;
+
+const room=new THREE.Group();
+scene.add(room);
+
+const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.8});
+const addBox=(w,h,d,m,x,y,z)=>{
+const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);
+o.position.set(x,y,z);room.add(o);return o;
+};
+
+// SECRET ROOM
+addBox(12,.2,12,mat("#5c4537"),100,0,0);
+addBox(12,4,.2,mat("#eadbc8"),100,2,-6);
+addBox(12,4,.2,mat("#eadbc8"),100,2,6);
+addBox(.2,4,12,mat("#eadbc8"),94,2,0);
+addBox(.2,4,12,mat("#eadbc8"),106,2,0);
+
+// BACK WALL DECOR
+addBox(3,2,.15,mat("#74543e"),100,2,-5.8);
+addBox(2.8,1.8,.08,mat("#d9c5a7"),100,2,-5.65);
+
+// SECRET DOOR
+const door=new THREE.Mesh(
+new THREE.BoxGeometry(1.5,3,.25),
+mat("#8c6545")
+);
+door.position.copy(doorPos);
+door.position.y=1.5;
+scene.add(door);
+
+const prompt=document.createElement("div");
+prompt.style.cssText="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#211a17;color:#f5dfbd;padding:20px;border:1px solid #c8a56a;border-radius:15px;display:none;z-index:99999;text-align:center;font-family:Arial;";
+prompt.innerHTML='<div style="font-size:18px;margin-bottom:12px">🔐 Secret Room</div><input id="hfpass" type="password" placeholder="Password" style="padding:10px;border-radius:8px"><br><button id="hfenter" style="margin-top:12px;padding:10px 20px">Enter</button><div id="hfmsg" style="margin-top:10px"></div>';
+document.body.appendChild(prompt);
+
+let inside=false;
+let near=false;
+
+const exitPos=new THREE.Vector3(100,0,4);
+
+function dist(a,b){
+return a.distanceTo(b);
+}
+
+function teleport(p){
+camera.position.set(p.x,p.y+1.6,p.z);
+if(typeof controls!=="undefined" && controls.target){
+controls.target.set(p.x,p.y+1,p.z-2);
+}
+}
+
+function check(){
+near=dist(camera.position,doorPos)<3;
+if(inside)near=dist(camera.position,exitPos)<3;
+}
+window.addEventListener("keydown",e=>{
+if(e.key.toLowerCase()!=="e")return;
+check();
+if(!near)return;
+e.preventDefault();
+e.stopImmediatePropagation();
+prompt.style.display="block";
+document.getElementById("hfpass").focus();
+},true);
+
+document.getElementById("hfenter").onclick=()=>{
+const v=document.getElementById("hfpass").value;
+if(v===secretPassword){
+prompt.style.display="none";
+if(!inside){
+inside=true;
+teleport(new THREE.Vector3(100,0,3));
+}else{
+inside=false;
+teleport(oldPos);
+}
+}else{
+document.getElementById("hfmsg").textContent="Wrong password";
+}
+};
+
+document.getElementById("hfpass").addEventListener("keydown",e=>{
+if(e.key==="Enter")document.getElementById("hfenter").click();
+});
+
+const hfCheckInterval=setInterval(()=>{
+check();
+},300);
+
+})();
+
+/* SECRET ROOM V3 */
+(()=>{
+if(window.hfSecretV3)return;
+window.hfSecretV3=true;
+
+const C=150;
+const room=new THREE.Group();
+scene.add(room);
+
+const M=c=>new THREE.MeshStandardMaterial({color:c,roughness:.8});
+function B(w,h,d,c,x,y,z){
+const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c));
+o.position.set(x,y,z);room.add(o);
+}
+
+// ROOM
+B(12,.2,12,"#9a8065",C,0,0);
+B(12,4,.2,"#e8d8c5",C,2,-6);
+B(12,4,.2,"#e8d8c5",C,2,6);
+B(.2,4,12,"#e8d8c5",C-6,2,0);
+B(.2,4,12,"#e8d8c5",C+6,2,0);
+B(3,.5,1,"#79543b",C,1,-3);
+B(2,1.5,.15,"#73543e",C,2,-5.7);
+
+const L=new THREE.PointLight("#ffcf91",10,25);
+L.position.set(C,3,0);
+room.add(L);
+
+// BUTTON
+const ui=document.createElement("div");
+ui.style.cssText="position:fixed;top:20px;right:20px;z-index:999999";
+ui.innerHTML='<button id="hfSRbtn" style="background:#30241d;color:#f4d7a0;border:1px solid #c8a56a;padding:14px;border-radius:14px;font-size:16px">🔐 Secret Room</button>';
+document.body.appendChild(ui);
+
+// PASSWORD
+const panel=document.createElement("div");
+panel.style.cssText="position:fixed;inset:0;background:#17120eee;z-index:9999999;display:none;align-items:center;justify-content:center";
+panel.innerHTML='<div style="background:#34251d;padding:25px;border-radius:20px;text-align:center;color:#f5dfbd"><h2>🔐 Secret Room</h2><input id="hfSRpass" type="password" placeholder="Password" style="padding:12px"><br><button id="hfSRgo" style="padding:12px;margin:15px">Enter</button><button id="hfSRcancel" style="padding:12px">Cancel</button><div id="hfSRmsg"></div></div>';
+document.body.appendChild(panel);
+
+let saved=null;
+let active=false;
+
+function move(x,y,z,tx,ty,tz){
+camera.position.set(x,y,z);
+camera.lookAt(tx,ty,tz);
+if(typeof controls!=="undefined"&&controls.target){
+controls.target.set(tx,ty,tz);
+if(typeof controls.update==="function")controls.update();
+}
+}
+
+document.getElementById("hfSRbtn").onclick=()=>{
+if(active){
+active=false;
+move(saved.x,saved.y,saved.z,saved.tx,saved.ty,saved.tz);
+document.getElementById("hfSRbtn").innerText="🔐 Secret Room";
+return;
+}
+panel.style.display="flex";
+};
+
+document.getElementById("hfSRcancel").onclick=()=>{
+panel.style.display="none";
+};
+
+document.getElementById("hfSRgo").onclick=()=>{
+if(document.getElementById("hfSRpass").value!=="fatoma"){
+document.getElementById("hfSRmsg").innerText="Wrong password";
+return;
+}
+saved={
+x:camera.position.x,
+y:camera.position.y,
+z:camera.position.z,
+tx:C,ty:1.5,tz:-4
+};
+panel.style.display="none";
+active=true;
+move(C,1.6,0,C,1.5,-5);
+document.getElementById("hfSRbtn").innerText="🚪 Exit Room";
+};
+
+})();
+
+  }catch(e){
+    try{window.parent.postMessage({type:'hxlog',level:'error',msg:'Script error: '+e.message},'*')}catch(_){}
+  }
+}());
+</script>
+</body>
+</html>
